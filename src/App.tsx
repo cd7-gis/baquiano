@@ -9,6 +9,7 @@ import ConnectionStatus from './components/ConnectionStatus'
 import ReportForm, { type SelectedLocation } from './components/ReportForm'
 import ReportList from './components/ReportList'
 import StatsPanel from './components/StatsPanel'
+import AiAssistantPanel from './components/AiAssistantPanel'
 import { HelpModal, type HelpTab } from './components/HelpModal'
 import { InfoHint } from './components/InfoHint'
 import LanguageSelector from './i18n/LanguageSelector'
@@ -23,11 +24,13 @@ import {
 } from './domain/communityReport'
 import {
   ReportStoreError,
-  createReport,
+  createReportWithMedia,
   deleteReport,
   getAllReports,
+  getReportMedia,
   type ReportStoreErrorCode,
 } from './lib/reportStore'
+import type { ReportMediaDraft } from './lib/reportMedia'
 import { isSyncConfigured, syncCommunityReports } from './lib/communitySync'
 import {
   CARTOGRAPHY_STYLES,
@@ -190,10 +193,13 @@ export default function App() {
   const [quickLegendOpen, setQuickLegendOpen] = useState(false)
   const [panelTab, setPanelTab] = useState<PanelTab>('layers')
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null)
+  const [aiOpen, setAiOpen] = useState(false)
   const [baseLayer, setBaseLayer] = useState<BaseLayer>(readBaseLayerPreference)
 
   // Estado de reportes comunitarios persistidos en IndexedDB.
   const [reports, setReports] = useState<CommunityReport[]>([])
+  const [reportMediaUrls, setReportMediaUrls] = useState<Record<string, string>>({})
+  const reportMediaUrlsRef = useRef<Map<string, string>>(new Map())
   const [reportsLoading, setReportsLoading] = useState(true)
   const [reportsLoadErrorKey, setReportsLoadErrorKey] = useState<TranslationKey | null>(
     null,
@@ -303,6 +309,40 @@ export default function App() {
   }, [loadStoredReports])
 
   useEffect(() => {
+    let cancelled = false
+    const loadMedia = async () => {
+      const next = new Map<string, string>()
+      for (const report of reports) {
+        try {
+          const media = await getReportMedia(report.id)
+          if (media) {
+            next.set(
+              report.id,
+              reportMediaUrlsRef.current.get(report.id) ?? URL.createObjectURL(media.blob),
+            )
+          }
+        } catch {
+          // Un archivo dañado no impide leer el reporte.
+        }
+      }
+      if (cancelled) return
+      for (const [id, url] of reportMediaUrlsRef.current) {
+        if (!next.has(id)) URL.revokeObjectURL(url)
+      }
+      reportMediaUrlsRef.current = next
+      setReportMediaUrls(Object.fromEntries(next))
+    }
+    void loadMedia()
+    return () => {
+      cancelled = true
+    }
+  }, [reports])
+
+  useEffect(() => () => {
+    for (const url of reportMediaUrlsRef.current.values()) URL.revokeObjectURL(url)
+  }, [])
+
+  useEffect(() => {
     if (!feedback) return
     const timer = window.setTimeout(() => setFeedback(null), 6500)
     return () => window.clearTimeout(timer)
@@ -387,11 +427,12 @@ export default function App() {
   }, [])
 
   const handleSaveReport = useCallback(
-    async ({ type, description, animalContext, animalKind }: {
+    async ({ type, description, animalContext, animalKind, photo }: {
       type: ReportType
       description: string
       animalContext?: string
       animalKind?: string
+      photo?: ReportMediaDraft
     }) => {
       if (savingLockRef.current || !provisionalLocation) return
       const currentDraftId = draftId ?? generateReportId()
@@ -414,7 +455,7 @@ export default function App() {
         })
 
         // Solo se actualiza el estado y el marcador definitivo tras transaction.oncomplete.
-        const saved = await createReport(report)
+        const saved = await createReportWithMedia(report, photo)
         setReports((prev) => [saved, ...prev])
         setShowReports(true)
         setSelectedReportId(saved.id)
@@ -455,6 +496,10 @@ export default function App() {
       setDeletingId(id)
       try {
         await deleteReport(id)
+        const mediaUrl = reportMediaUrlsRef.current.get(id)
+        if (mediaUrl) URL.revokeObjectURL(mediaUrl)
+        reportMediaUrlsRef.current.delete(id)
+        setReportMediaUrls(Object.fromEntries(reportMediaUrlsRef.current))
         setReports((prev) => prev.filter((item) => item.id !== id))
         setSelectedReportId((prev) => (prev === id ? null : prev))
       } catch (err) {
@@ -553,6 +598,15 @@ export default function App() {
           >
             {t('help.btn.glossary')}
           </button>
+          <button
+            type="button"
+            className="btn-help-trigger btn-ai-trigger"
+            onClick={() => setAiOpen((v) => !v)}
+            aria-expanded={aiOpen}
+            aria-controls="ai-assistant-panel"
+          >
+            {t('ai.open')}
+          </button>
           <ConnectionStatus
             isOnline={isOnline}
             baseAvailable={baseLayer === 'osm' ? baseAvailable : null}
@@ -601,6 +655,7 @@ export default function App() {
           showPilotAoi={showPilotAoi}
           showExploratoryAoi={showExploratoryAoi}
           showReports={showReports}
+          reportMediaUrls={reportMediaUrls}
           selectingLocation={selectingLocation}
           provisionalLocation={provisionalLocation}
           focusRequest={focusRequest}
@@ -723,6 +778,15 @@ export default function App() {
             onCancel={cancelCreateReport}
           />
         )}
+
+        <AiAssistantPanel
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          stats={territorialStats}
+          reports={reports}
+          isOnline={isOnline}
+          apiConfigured={syncConfigured}
+        />
 
         <div className={legendOpen ? 'legend-shell is-open' : 'legend-shell'}>
           <button
@@ -1096,6 +1160,7 @@ export default function App() {
               syncing={syncing}
               syncAvailable={syncConfigured}
               syncMessage={syncFeedback ? t(syncFeedback.key, syncFeedback.params) : null}
+              reportMediaUrls={reportMediaUrls}
               onSyncNow={() => void runSync('manual')}
               onSelectReport={handleSelectSavedReport}
               onDeleteReport={handleDeleteSavedReport}

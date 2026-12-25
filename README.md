@@ -6,6 +6,19 @@ PWA cartográfica comunitaria (bilingüe ES/EN) para documentar caminos rurales,
 
 ---
 
+## Aviso institucional y alcance del prototipo
+
+BAQUIANO es un prototipo independiente desarrollado como proyecto estudiantil para participar en **Cosmo Hacks 2026**. No es un producto, aplicación, servicio ni programa oficial de la Alcaldía de Medellín ni de ninguna entidad gubernamental. No está afiliado, patrocinado ni avalado por organismos públicos. Las entidades oficiales mencionadas (DAGRD, SIATA, SGC, IDEAM, SIAC, GeoMedellín, DANE) se identifican únicamente como fuentes de información cuando corresponde.
+
+BAQUIANO **no** es un sistema oficial de emergencias, no certifica la transitabilidad de caminos, no determina el riesgo de una vivienda o vía, no emite alertas propias y no sustituye evaluaciones técnicas de campo. Los reportes comunitarios son observaciones aportadas por usuarios y no están verificados automáticamente. Los datos oficiales conservan su fuente, fecha y condiciones de uso. Los registros sintéticos de desarrollo y pruebas están aislados y etiquetados como ficticios; no se confunden con reportes reales.
+
+## Usuarios destinatarios y tema del hackathon
+
+- **Usuarios:** comunidad educativa, residentes rurales y urbanos de Medellín y San Antonio de Prado que necesitan documentar caminos rurales, obstáculos georreferenciados y condiciones de infraestructura territorial.
+- **Tema:** Tech for Student & Community Life — tecnología para la vida comunitaria y estudiantil, con enfoque en participación ciudadana, documentación de infraestructura rural y acceso a información territorial con procedencia clara.
+
+---
+
 ## Ejecución local
 
 Requisitos: Node.js (`v20+`, probado con `v26.13.0`) y `npm`.
@@ -18,17 +31,23 @@ npm run dev
 Pruebas y compilación:
 
 ```bash
-node --test tests/model.test.js
+node --test tests/model.test.js tests/media.test.js tests/reportStoreDelete.test.js
 npm run build
 ```
+
+La prueba `reportStoreDelete.test.js` usa un IndexedDB en memoria para ejercitar
+el alcance transaccional y el rollback de `deleteReport`; no sustituye la
+verificación final en un navegador real.
 
 ## Arquitectura y ejecución integrada
 
 - **Frontend:** React + TypeScript + Vite + Leaflet. `src/App.tsx` coordina
   carga territorial, mapa, reportes locales y sincronización opcional.
-- **Persistencia local:** IndexedDB `baquiano` v1, store `community_reports`.
-  Los reportes se conservan sin conexión y se crean con `PENDING_LOCAL` y
-  `UNVERIFIED`.
+- **Persistencia local:** IndexedDB `baquiano` v2, stores `community_reports`
+  (`keyPath: 'id'`) y `report_media` (`keyPath: 'reportId'`). Los reportes se
+  conservan sin conexión y se crean con `PENDING_LOCAL` y `UNVERIFIED`. Cada
+  reporte puede tener como máximo una fotografía local opcional, almacenada en
+  `report_media` y no transmitida al backend.
 - **Backend:** FastAPI + SQLite en `backend/`. El servidor confirma una subida
   como `SYNCED`, pero eso no significa verificación en terreno.
 
@@ -111,14 +130,76 @@ Atribución requerida para los conjuntos DAP (`CC BY-SA 4.0`):
 ### D. Datos comunitarios
 
 - Reportes georreferenciados creados manualmente por usuarios desde la interfaz (`Crear reporte`).
-- **Almacenamiento:** local en **IndexedDB** (`baquiano` v1, store `community_reports`).
-- **Sincronización opcional:** FastAPI mediante `VITE_BAQUIANO_API_BASE`; no sustituye el almacenamiento local.
+- **Almacenamiento:** local en **IndexedDB** (`baquiano` v2, stores `community_reports` y `report_media`).
+- **Fotografías:** una opcional por reporte, en `report_media`, asociada por `reportId`. Entrada JPEG, PNG o WebP hasta 10 MB; se re-encoda a JPEG, máximo 1600 px y 300 KB almacenados, y se eliminan metadatos EXIF mediante canvas. No se incluyen en el payload de F6 ni se sincronizan al servidor.
+- **Sincronización opcional:** FastAPI mediante `VITE_BAQUIANO_API_BASE`; no sustituye el almacenamiento local ni transporta fotografías.
 - **Estados:** `PENDING_LOCAL` indica pendiente en el dispositivo, `SYNCED` confirma recepción del servidor y `UNVERIFIED` indica que no existe verificación en terreno.
 - Los reportes comunitarios no equivalen a información oficial.
 
 ### E. Datos ilustrativos
 
 - `public/data/demo-data.json`: 3 geometrías ficticias apagadas por defecto (`2 · Ejemplos ilustrativos`), etiquetadas inequívocamente como inventadas y nunca mezcladas con OSM ni con análisis descriptivos.
+
+---
+
+## F8 — Asistente territorial (IA contextual)
+
+Estado: **implementado en código / no activado con proveedor real** (sin credencial configurada en este entorno). No se simulan respuestas de IA.
+
+- UI: panel "Asistente territorial" integrado al mapa (`src/components/AiAssistantPanel.tsx`), bilingüe ES/EN, con fuentes, fecha de datos, limitaciones y estado de evidencia insuficiente.
+- Contexto: solo 11 indicadores territoriales permitidos (`src/lib/aiContext.ts` + `src/lib/aiAssistant.ts`). Se excluye `community_reports_local_count`.
+- Consentimiento comunitario: desactivado por defecto y por consulta. Si se autoriza, se envía solo resumen mínimo anonimizado (tipo + fecha, opcional contexto animal) de hasta 5 reportes seleccionados; nunca fotos, coordenadas, IDs, descripciones ni datos personales.
+- Backend: `GET /api/ai/status`, `POST /api/ai/ask` (FastAPI). Validación por allowlist, catálogo de fuentes del servidor, timeout, rate limit, HTTPS obligatorio salvo localhost, sin reintentos automáticos, sin logging de claves.
+- Offline/online: sin conexión no se generan respuestas IA; el mapa y datos locales siguen disponibles. Al volver la conexión el usuario decide enviar.
+- Sin proveedor configurado: responde `unavailable` (503) con mensaje neutral.
+
+Variables de entorno backend: `BAQUIANO_AI_ENABLED`, `BAQUIANO_AI_PROVIDER`, `BAQUIANO_AI_BASE_URL`, `BAQUIANO_AI_API_KEY`, `BAQUIANO_AI_MODEL`, `BAQUIANO_AI_TIMEOUT_SECONDS`, `BAQUIANO_AI_RATE_LIMIT_PER_MINUTE`.
+
+Documentación técnica: `docs/FASE_8_IA_CONTEXTUAL.md`.
+
+## F7 — Evaluación de fuentes para contexto territorial
+
+Estado: evaluación técnica-documental completada; implementación pendiente de
+decisión de cobertura/licencia y aprobación del Director. No se incorporaron
+datos a la aplicación ni se añadieron dependencias.
+
+Criterio: distinguir inventario, susceptibilidad, amenaza, riesgo y observación.
+No usar datos sintéticos como oficiales. No predecir, diagnosticar ni certificar.
+
+| Fuente | Cobertura / escala / fecha | Tipo de producto | Licencia / uso | Decisión para el piloto |
+|---|---|---|---|---|
+| SIRMED — DAGRD Medellín | Distrito de Medellín; San Antonio de Prado (comuna 80); API `https://www.medellin.gov.co/sirmed-api/api/v1`; datos 2010-2026 | Obras de mitigación, alarmas SIATA, inspecciones técnicas, escenarios, monitoreo/alertas | Distrito de Medellín; uso público por API; verificar condiciones de reutilización por endpoint | **Confirmado con datos en SAP:** 7 obras de mitigación DAGRD (2010-2022, movimientos en masa, 100% ejecutadas); 4 alarmas SIATA con cámaras/pluviógrafos; no integrar como capa oficial sin resolver términos de reutilización. Contexto solo. |
+| SGC — Mapas Departamentales de Amenazas / SIMMA | Antioquia; 1:100.000 y 1:500.000; v2 dic 2019; raster | Amenaza y susceptibilidad por movimientos en masa | Términos y condiciones de uso y propiedad intelectual propios; revisar antes de redistribuir | Contexto amplio, no inventario ni decisión de camino. No forzar ingesta; usar solo con atribución y términos aceptados. Consultas a capas retornan 499 Token Required. |
+| DAGRD Medellín — Movimientos en Masa / Gestión de Riesgo / Monitoreo | Distrito de Medellín; SAP intersección verificada con límite oficial (VC_Limite_Politico_Admtivo/MapServer/1, OBJECTID=364, CRS 9377); metadato 2024-04-01 | Amenaza movimiento en masa (VA_DGRD/6: 2376 total, 409 en SAP oficial), zonas de riesgo (VC_Gestion_Riesgo/5: 736 total, 45 en SAP oficial), monitoreo geotécnico (VM_DAGRD/8: 68 total, 10 en SAP oficial) | Uso exclusivo para autoridades distritales; uso externo requiere autorización previa | Datos oficiales en SAP confirmados pero uso externo requiere autorización. No integrar sin autorización y cobertura. |
+| SIATA — Repositorio de Datos / cámaras / monitoreo | AMVA/Medellín y cámaras en San Antonio de Prado (Montanita, El Salado, La Raya, Palo Blanco); series y cámaras; vigencia variable | Observación, monitoreo y alertas | Repositorio MVP: no para citas, informes institucionales ni publicaciones externas; derechos reservados; verificar términos por conjunto | **Confirmado en SAP vía SIRMED:** 4 estaciones/alarmas con coordenadas y cámaras (Salado-Paraíso, Santa Rita, Salado-Playas, Palo Blanco). Útil como contexto observacional, no como inventario o susceptibilidad. No redistribuir sin confirmar condiciones. |
+| IDEAM — Geoportal / capas IDD | Nacional; raster 500 m y capa municipal; producto de amenaza/pronóstico; verificar fecha y metadatos | Amenaza/pronóstico, no inventario | Acceso libre y gratuito; licencia y condiciones por conjunto (atribución y posible compartir igual); confirmar antes de redistribuir | Contexto municipal/territorial posible. Layer `probabilidad_idd_joined` consulta Medellín (PROBABILID=0); raster `AMENAZA_IDD` no consultable como entidades. No usar como predicción de un camino. |
+| SIAC — Portal de Datos Abiertos / catálogo / geoservicios | Múltiples entidades; `Am_MovMasa_` (DAPA) no verificado para Antioquia/SAP | Inventario/susceptibilidad según entidad | Variable por dataset: None, Custom, CC BY 4.0, CC BY-SA 4.0; revisar metadatos y licencia por capa | Portal de descubrimiento. Consultas retornan 499 Token Required. No hay conjunto Antioquia/SAP confirmado; no forzar integración. |
+| DANE — MGN 2024 capa Municipio (317) | Antioquia, 125 municipios; versión 2024 | Límite político municipal | Acceso restringido: endpoint retorna 503 (sin autorización) | No accesible sin autorización. No integrar. |
+
+### Propuesta de incremento funcional F7-1
+
+Panel "Contexto territorial" en la ficha/lista de reportes y en el mapa, sin
+activar capas oficiales por defecto. Debe mostrar el estado de cobertura por
+fuente para San Antonio de Prado (SIRMED/DAGRD, SIATA, IDEAM, SGC, SIAC,
+DANE MGN), con fuente, fecha, escala, licencia/atribución, limitaciones y
+separación explícita entre observación comunitaria, dato oficial y dato
+sintético. No calcular riesgo, no predecir, no alertar y no ingestar datos si
+la licencia no lo permite. Primera versión como catálogo local de fuentes y
+enlaces; capas WMS opcionales solo después de resolver términos. Pruebas:
+catálogo, separación de fuentes, mensajes ES/EN, offline del catálogo y
+ausencia de datos sin licencia.
+
+### Evidencia F7 verificada (SIRMED API)
+
+Fuente: `https://www.medellin.gov.co/sirmed-api/api/v1` (consultado, sin ingestar datos en BAQUIANO).
+
+- `/obras`: 178 obras totales, 7 en San Antonio de Prado (comuna 80), todas DAGRD, fenómeno "Riesgo por Movimientos en masa", estado "Ejecutada", avance 100%, fechas 2010-2022. Ejemplo: "Obra de mitigación San Antonio de Prado 1" (2016, ~21.4M COP, Cabecera SAP).
+- `/capas-monitoreo`: 43 registros de alarmas, 4 en SAP — Salado-Paraíso, Santa Rita, Salado-Playas (barrios El Salado/La Verde), Palo Blanco (barrio San Antonio de Prado), con coordenadas, códigos SIATA, pluviógrafos y cámaras (100637, 100789, 100942).
+- `/obra-capas`: capa de obras con filtros por comuna, barrio, tipo de obra, fenómeno, estado, fecha, entidad ejecutora.
+- `/inspecciones-tecnicas`: geovisor de inspecciones técnicas con fichas técnicas.
+- `/monitoreo-alertas`: información de monitoreo y alertas tempranas.
+- `/fenomenos` y `/escenarios-internos`: catálogo de fenómenos y escenarios de riesgo.
+
 
 ---
 
@@ -142,27 +223,46 @@ excluidos de la publicación Git mientras su redistribución/licencia no esté
 justificada de forma suficiente. La aplicación puede ejecutarse localmente con
 ellos presentes en `public/data/`.
 
-## Estado de implementación
+## Cosmo Hacks 2026 — Estado del prototipo
 
-Implementado: mapa territorial, PWA, persistencia local, reportes comunitarios,
-categoría Animal en la vía, backend FastAPI y sincronización bidireccional
-opcional.
+BAQUIANO se entrega como prototipo estudiantil independiente para Cosmo Hacks 2026. No se afirman puntuaciones, premios ni métricas inventadas. No se declara finalizada ninguna funcionalidad pendiente.
 
-Verificado: TypeScript, pruebas frontend, pruebas backend y sonda E2E contra una
-instancia real de FastAPI con SQLite temporal.
+### Funcionalidades implementadas
+- Mapa territorial con Leaflet (OpenStreetMap)
+- PWA con Workbox y shell disponible offline
+- Persistencia local en IndexedDB `baquiano` v2 (`community_reports`, `report_media`)
+- Reportes comunitarios georreferenciados (`Crear reporte`)
+- Fotografías locales opcionales (F3G-2): una por reporte, re-encodo a JPEG ≤1600 px y ≤300 KB, EXIF eliminado, no sincronizadas
+- Eliminación conjunta atómica de reporte + fotografía (`deleteReport` con transacción en ambos almacenes)
+- Categoría "Animal en la vía" con contexto y tipo de animal
+- Backend FastAPI + SQLite (F6): subida y descarga opcionales de reportes, sin fotografías
+- Sincronización bidireccional opcional vía `VITE_BAQUIANO_API_BASE`
+- Bilingüe ES/EN (`src/i18n/es.ts`, `src/i18n/en.ts`)
 
-Pendiente de verificación manual: recorrido visual completo, Cache Storage en el
-navegador, recarga offline, cierre/reapertura offline y recuperación de red.
+### Funcionalidades verificadas
+- TypeScript (`tsc --noEmit`) y build de Vite pasan
+- 25 pruebas automáticas pasan (`node --test`): modelo, validación de media, eliminación conjunta con fake IndexedDB
+- 11 entradas precacheadas en PWA
+- Evidencia parcial en navegador (Director): migración v1 → v2, conservación de reportes históricos, creación/cierre/reapertura con foto
 
-No implementado: autenticación, autorización de usuarios, despliegue público,
-fotografías sincronizadas e integración funcional de IA. `src/lib/aiContext.ts`
-es solo un contrato de contexto; no hay proveedor ni claves integradas.
+### Funcionalidades pendientes
+- Verificación completa en navegador real (Chrome/Edge/Firefox): eliminación conjunta con y sin foto, conservación de otros registros, rollback transaccional, cuota, imágenes corruptas, PNG transparente, WebP, offline, ES/EN, accesibilidad, liberación de URLs/Canvas/ImageBitmap
+- F7-1: panel "Contexto territorial" (catálogo local de fuentes oficiales, sin predicción, sin cálculo de riesgo, sin alertas, sin ingestión sin licencia)
+- F8: funcionalidad de IA contextual (pendiente; `src/lib/aiContext.ts` es solo un contrato, sin proveedor ni claves)
+- Autenticación y autorización de usuarios
+- Despliegue público
+- Fotografías sincronizadas
+
+### Uso de herramientas de IA durante el desarrollo
+
+Se utilizaron asistentes de IA (incluido Kilo/Codex) para: exploración de código, sugerencia de implementaciones, revisión de tipos TypeScript, redacción de pruebas, generación de scripts de consulta a servicios geoespaciales y redacción de documentación. Toda la implementación fue revisada, ejecutada y verificada localmente. BAQUIANO **no** dispone de IA integrada; la funcionalidad F8 continúa pendiente.
 
 ---
 
 ## Limitaciones temporales, espaciales y metodológicas
 
 - **Vigencia temporal:** las capas locales de barrios/veredas, red hídrica y jerarquía vial corresponden al snapshot `2014-12-17`; comunas/corregimientos a `2025-04-19`; DANE MGN a `2024`; OSM al `2026-12-24` (UTC).
+- **Fotografías (F3G-2):** se almacenan solo en el dispositivo, una por reporte, y no se sincronizan. La salida siempre es JPEG; una PNG transparente se compone sobre fondo blanco y pierde alfa. `capturedAt` es el tiempo de procesamiento, no una fecha EXIF original. Los límites son 10 MB de entrada, 1600 px máximos y 300 KB almacenados; si una imagen no cabe en 300 KB tras los niveles de calidad, la operación falla. La cuota y el comportamiento offline requieren verificación en navegador.
 - **Cobertura espacial:** el paquete de caminos OSM (`6.15,-75.75,6.30,-75.55`) y el de equipamientos (`6.15,-75.72,6.30,-75.58`) son consultas técnicas exploratorias, **no** un inventario oficial completo de Medellín ni de Antioquia.
 - **Clasificación educativa (rural / urbana / sin clasificación):** se calcula por intersección espacial exacta en `EPSG:9377` (`MAGNA-SIRGAS 2018 / Origen-Nacional`) entre los `637` elementos educativos OSM y los `332` polígonos sin simplificar de `barrios_y_veredas_mr.shp`. Representa únicamente **correspondencia espacial con cartografía de referencia**, **no** certifica ruralidad oficial ni funcionamiento de las instituciones.
 - **Análisis descriptivo (F4):** las longitudes de la red OSM se estiman con fórmula geodésica **Haversine** sobre coordenadas `EPSG:4326` (WGS84). La ausencia de etiquetas (`name`, `surface`, `access`) indica falta de dato en OSM, no una condición física ni legal favorable o desfavorable.

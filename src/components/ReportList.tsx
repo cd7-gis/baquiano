@@ -32,6 +32,7 @@ interface Props {
   syncing: boolean
   syncAvailable: boolean
   syncMessage: string | null
+  reportMediaUrls: Record<string, string>
   onSyncNow: () => void
   onSelectReport: (report: CommunityReport) => void
   onDeleteReport: (id: string) => Promise<void>
@@ -49,6 +50,7 @@ export default function ReportList({
   syncing,
   syncAvailable,
   syncMessage,
+  reportMediaUrls,
   onSyncNow,
   onSelectReport,
   onDeleteReport,
@@ -172,6 +174,15 @@ export default function ReportList({
                       </>
                     )}
                   </div>
+                )}
+
+                {reportMediaUrls[report.id] && (
+                  <img
+                    className="report-photo-thumb"
+                    src={reportMediaUrls[report.id]}
+                    alt={t('popup.report.photoAlt')}
+                    loading="lazy"
+                  />
                 )}
 
                 <div className="report-card-tags">

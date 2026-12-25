@@ -116,6 +116,7 @@ interface Props {
   showPilotAoi: boolean
   showExploratoryAoi?: boolean
   showReports: boolean
+  reportMediaUrls?: Record<string, string>
   selectingLocation: boolean
   provisionalLocation: SelectedLocation | null
   focusRequest: ReportFocusRequest | null
@@ -216,6 +217,7 @@ function reportPopupHtml(
   t: TranslateFn,
   formatDate: (iso: string) => string,
   syncAvailable: boolean,
+  photoUrl?: string,
 ): string {
   const desc = report.description
     ? esc(report.description)
@@ -234,6 +236,7 @@ function reportPopupHtml(
         <tr><th>${esc(t('popup.report.dateLabel'))}</th><td>${esc(formatDate(report.createdAt))}</td></tr>
         <tr><th>${esc(t('popup.report.descLabel'))}</th><td>${desc}</td></tr>
         ${animalRows}
+        ${photoUrl ? `<tr><th>${esc(t('popup.report.photoLabel'))}</th><td><img class="report-popup-photo" src="${esc(photoUrl)}" alt="${esc(t('popup.report.photoAlt'))}" /></td></tr>` : ''}
         <tr><th>${esc(t('popup.report.syncLabel'))}</th><td>${esc(
           synced
             ? t('sync.statusSynced')
@@ -520,6 +523,7 @@ export default function MapView({
   showPilotAoi,
   showExploratoryAoi = false,
   showReports,
+  reportMediaUrls = {},
   selectingLocation,
   provisionalLocation,
   focusRequest,
@@ -1240,7 +1244,7 @@ export default function MapView({
         interactive: !selectingRef.current,
         title: t('map.reportMarkerTitle', { label }),
         alt: label,
-      }).bindPopup(reportPopupHtml(report, t, formatDate, syncAvailable), { maxWidth: 300 })
+      }).bindPopup(reportPopupHtml(report, t, formatDate, syncAvailable, reportMediaUrls[report.id]), { maxWidth: 300 })
 
       if (selectingRef.current) {
         savedInteractivityRef.current.set(marker, true)
@@ -1248,7 +1252,7 @@ export default function MapView({
       marker.addTo(group)
       reportMarkersRef.current.set(report.id, marker)
     }
-  }, [reports, showReports, t, formatDate, syncAvailable])
+  }, [reports, showReports, t, formatDate, syncAvailable, reportMediaUrls])
 
   // Marcador provisional independiente (nunca persiste ni se mezcla con definitivos).
   useEffect(() => {

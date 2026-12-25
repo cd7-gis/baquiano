@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .repository import ReportRepository, StoredReport
+from .ai_routes import router as ai_router
 
 
 REPORT_TYPES = {
@@ -155,6 +156,7 @@ def to_response(report: StoredReport) -> ReportResponse:
 
 app = FastAPI(title="BAQUIANO Community API", version="0.1.0")
 app.state.repository = ReportRepository()
+app.include_router(ai_router)
 
 origins = [
     origin.strip()
@@ -176,6 +178,9 @@ app.add_middleware(
 _rate_limit_window_seconds = 60.0
 _rate_limit_per_minute = int(os.environ.get("BAQUIANO_RATE_LIMIT_PER_MINUTE", "60"))
 _request_times: dict[str, deque[float]] = defaultdict(deque)
+_ai_rate_limit_window_seconds = 60.0
+_ai_rate_limit_per_minute = max(1, int(os.environ.get("BAQUIANO_AI_RATE_LIMIT_PER_MINUTE", "8")))
+_ai_request_times: dict[str, deque[float]] = defaultdict(deque)
 
 
 @app.middleware("http")
@@ -194,6 +199,15 @@ async def request_size_limit(request: Request, call_next):
         while recent and now - recent[0] >= _rate_limit_window_seconds:
             recent.popleft()
         if len(recent) >= _rate_limit_per_minute:
+            return Response("rate limit exceeded", status_code=429, headers={"Retry-After": "60"})
+        recent.append(now)
+    if request.method == "POST" and request.url.path == "/api/ai/ask":
+        now = time.monotonic()
+        key = request.client.host if request.client else "unknown"
+        recent = _ai_request_times[key]
+        while recent and now - recent[0] >= _ai_rate_limit_window_seconds:
+            recent.popleft()
+        if len(recent) >= _ai_rate_limit_per_minute:
             return Response("rate limit exceeded", status_code=429, headers={"Retry-After": "60"})
         recent.append(now)
     return await call_next(request)

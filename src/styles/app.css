@@ -1342,6 +1342,45 @@ input:focus-visible {
   background: color-mix(in srgb, var(--accent) 6%, var(--panel-2));
 }
 
+.report-photo-field input[type='file'] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.report-photo-preview {
+  display: grid;
+  gap: 8px;
+  max-width: 280px;
+}
+
+.report-photo-preview img,
+.report-photo-thumb,
+.report-popup-photo {
+  display: block;
+  max-width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+
+.report-photo-preview img {
+  max-height: 180px;
+}
+
+.report-photo-thumb {
+  width: 100%;
+  max-height: 160px;
+}
+
+.report-popup-photo {
+  max-height: 180px;
+}
+
 .baquiano-provisional-marker {
   display: flex;
   align-items: center;
@@ -2124,6 +2163,60 @@ input:focus-visible {
   }
 }
 
+
+/* ---------- Asistente territorial IA (F8) ---------- */
+.btn-ai-trigger { border-color: rgba(125, 211, 252, 0.45); }
+.ai-panel { position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(420px, calc(100% - 24px)); z-index: 1200; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.97); border: 1px solid #334155; border-radius: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); overflow: hidden; }
+.ai-panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #1e293b; background: #111c31; }
+.ai-panel-title { margin: 0; font-size: 1rem; color: #f8fafc; }
+.ai-panel-subtitle { margin: 4px 0 0; font-size: 0.76rem; color: #cbd5e1; line-height: 1.35; }
+.ai-status { display: inline-flex; align-items: center; gap: 8px; margin: 10px 14px 0; padding: 6px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; width: fit-content; }
+.ai-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
+.ai-status-available { background: rgba(34,197,94,0.12); color: #86efac; }
+.ai-status-available .ai-status-dot { background: #22c55e; }
+.ai-status-unavailable, .ai-status-off, .ai-status-offline { background: rgba(245,158,11,0.12); color: #fcd34d; }
+.ai-status-unavailable .ai-status-dot, .ai-status-off .ai-status-dot, .ai-status-offline .ai-status-dot { background: #f59e0b; }
+.ai-status-unknown { background: rgba(148,163,184,0.12); color: #cbd5e1; }
+.ai-scope-note { margin: 8px 14px 0; font-size: 0.74rem; color: #94a3b8; line-height: 1.4; }
+.ai-messages { flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-empty { margin: 0; padding: 12px; border-radius: 10px; background: #162033; color: #cbd5e1; font-size: 0.82rem; line-height: 1.45; }
+.ai-msg { padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; }
+.ai-msg-user { background: #172554; border-color: #1e3a8a; align-self: flex-end; max-width: 95%; }
+.ai-msg-assistant { background: #1e293b; align-self: stretch; }
+.ai-msg-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 0.72rem; color: #cbd5e1; }
+.ai-msg-time { color: #94a3b8; font-size: 0.68rem; }
+.ai-msg-text { margin: 0; font-size: 0.84rem; line-height: 1.5; color: #f1f5f9; white-space: pre-wrap; }
+.ai-result-meta { margin-top: 10px; display: grid; gap: 6px; }
+.ai-insufficient { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgba(245,158,11,0.14); color: #fde68a; font-size: 0.74rem; }
+.ai-meta-line { margin: 0; font-size: 0.72rem; color: #cbd5e1; }
+.ai-meta-label { color: #93c5fd; font-weight: 700; }
+.ai-details { font-size: 0.74rem; color: #cbd5e1; }
+.ai-details summary { cursor: pointer; color: #93c5fd; font-weight: 600; }
+.ai-source-list, .ai-limit-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.ai-source-item a { color: #7dd3fc; }
+.ai-pending { margin: 0; font-size: 0.8rem; color: #93c5fd; }
+.ai-compose { padding: 12px 14px; border-top: 1px solid #1e293b; background: #0b1220; display: grid; gap: 8px; max-height: 45vh; overflow-y: auto; }
+.ai-label { font-size: 0.78rem; font-weight: 700; color: #e2e8f0; }
+.ai-input { width: 100%; min-height: 72px; resize: vertical; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; padding: 10px 12px; font: inherit; font-size: 0.84rem; line-height: 1.4; }
+.ai-input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; border-color: #60a5fa; }
+.ai-compose-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ai-charcount { font-size: 0.7rem; color: #94a3b8; }
+.ai-inline-warn { font-size: 0.72rem; color: #fcd34d; }
+.ai-consent-box { border: 1px solid #334155; border-radius: 10px; background: #111c31; padding: 8px 10px; font-size: 0.76rem; color: #cbd5e1; }
+.ai-consent-box summary { cursor: pointer; font-weight: 700; color: #e2e8f0; }
+.ai-consent-note { margin: 8px 0 0; line-height: 1.4; color: #cbd5e1; }
+.ai-consent-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; color: #f1f5f9; }
+.ai-consent-check input { margin-top: 2px; }
+.ai-report-picker { margin-top: 8px; }
+.ai-report-pick-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 140px; overflow-y: auto; }
+.ai-report-pick-item { display: flex; gap: 8px; align-items: flex-start; }
+.ai-preview { margin-top: 10px; padding: 8px; border-radius: 8px; background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.25); }
+.ai-preview-title { margin: 0 0 4px; font-weight: 700; color: #bbf7d0; }
+.ai-preview-list { margin: 0; padding-left: 18px; color: #dcfce7; }
+.ai-preview-note { margin: 8px 0 0; color: #fef3c7; font-size: 0.72rem; }
+.ai-actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.ai-footer-note { margin: 0; font-size: 0.7rem; color: #94a3b8; line-height: 1.35; }
+@media (max-width: 899px) { .ai-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72vh; } }
 /* ---------- norte, escala y leyenda rápida sobre el mapa ---------- */
 
 .baquiano-north-control {

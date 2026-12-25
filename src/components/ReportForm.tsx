@@ -10,6 +10,7 @@ import {
 } from '../domain/communityReport'
 import { useI18n } from '../i18n/I18nContext'
 import type { TranslationKey } from '../i18n/es'
+import { prepareReportMedia, type ReportMediaDraft } from '../lib/reportMedia'
 
 const REPORT_TYPE_KEYS: Record<ReportType, TranslationKey> = {
   LANDSLIDE: 'reportType.LANDSLIDE',
@@ -55,6 +56,7 @@ interface Props {
     description: string
     animalContext?: AnimalContext
     animalKind?: string
+    photo?: ReportMediaDraft
   }) => Promise<void>
   onCancel: () => void
 }
@@ -71,6 +73,10 @@ export default function ReportForm({
   const [type, setType] = useState<string>('')
   const [animalContext, setAnimalContext] = useState<AnimalContext | ''>('')
   const [animalKind, setAnimalKind] = useState('')
+  const [photo, setPhoto] = useState<ReportMediaDraft | null>(null)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [photoProcessing, setPhotoProcessing] = useState(false)
   const [description, setDescription] = useState('')
   const [validationErrorKey, setValidationErrorKey] = useState<TranslationKey | null>(
     null,
@@ -87,6 +93,12 @@ export default function ReportForm({
       submitLockRef.current = false
     }
   }, [saving])
+
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+    }
+  }, [photoPreviewUrl])
 
   const charCount = description.length
   const overLimit = charCount > MAX_DESCRIPTION_LENGTH
@@ -120,6 +132,7 @@ export default function ReportForm({
         ...(type === 'ANIMAL_ON_PATH'
           ? { animalContext: animalContext as AnimalContext, animalKind }
           : {}),
+        ...(photo ? { photo } : {}),
       })
     } finally {
       submitLockRef.current = false
@@ -261,6 +274,56 @@ export default function ReportForm({
           <p id="report-description-hint" className="form-hint">
             {t('form.descriptionHint', { max: MAX_DESCRIPTION_LENGTH })}
           </p>
+        </div>
+
+        <div className="form-field report-photo-field">
+          <label htmlFor="report-photo">{t('form.photoLabel')}</label>
+          <input
+            id="report-photo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+            disabled={saving || photoProcessing}
+            onChange={(ev) => {
+              const file = ev.target.files?.[0]
+              if (!file) return
+              setPhotoError(null)
+              setPhotoProcessing(true)
+              void prepareReportMedia(file)
+                .then((prepared) => {
+                  if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+                  setPhoto(prepared)
+                  setPhotoPreviewUrl(URL.createObjectURL(prepared.blob))
+                })
+                .catch((err) => {
+                  setPhoto(null)
+                  setPhotoError(err instanceof Error ? err.message : t('form.photoError'))
+                })
+                .finally(() => setPhotoProcessing(false))
+              ev.currentTarget.value = ''
+            }}
+            aria-describedby="report-photo-hint"
+          />
+          <p id="report-photo-hint" className="form-hint">{t('form.photoHint')}</p>
+          {photoProcessing && <p className="form-hint" role="status">{t('form.photoProcessing')}</p>}
+          {photoError && <div className="form-error" role="alert">{photoError}</div>}
+          {photoPreviewUrl && (
+            <div className="report-photo-preview">
+              <img src={photoPreviewUrl} alt={t('form.photoPreviewAlt')} />
+              <button
+                type="button"
+                className="btn btn-ghost-danger btn-sm"
+                onClick={() => {
+                  URL.revokeObjectURL(photoPreviewUrl)
+                  setPhotoPreviewUrl(null)
+                  setPhoto(null)
+                }}
+                disabled={saving || photoProcessing}
+              >
+                {t('form.photoRemove')}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="report-form-disclaimer">

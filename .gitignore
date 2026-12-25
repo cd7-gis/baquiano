@@ -29,3 +29,9 @@ public/data/territorial/
 # sistema
 Thumbs.db
 .DS_Store
+
+# local backups
+.f8-backups/
+*.bak
+*.bak-*
+

@@ -3,13 +3,15 @@ import {
   validateStoredCommunityReport,
   type CommunityReport,
 } from '../domain/communityReport'
+import type { ReportMediaDraft } from './reportMedia'
 
 /**
  * Persistencia local de reportes comunitarios mediante IndexedDB.
  *
  * Requisitos de integridad:
- * - Base de datos: `baquiano` (versión 1)
+ * - Base de datos: `baquiano` (versión 2, migración aditiva)
  * - Object store: `community_reports` (`keyPath: 'id'`)
+ * - Object store: `report_media` (`keyPath: 'reportId'`, una fotografía opcional por reporte)
  * - Alta exclusivamente con `add`, nunca con `put` (no sobrescribe duplicados).
  * - Las mutaciones se confirman únicamente en `transaction.oncomplete`.
  * - Sin respaldo ni simulación en `localStorage`.
@@ -17,7 +19,12 @@ import {
 
 export const DB_NAME = 'baquiano'
 export const STORE_NAME = 'community_reports'
-export const DB_VERSION = 1
+export const MEDIA_STORE_NAME = 'report_media'
+export const DB_VERSION = 2
+
+export interface StoredReportMedia extends ReportMediaDraft {
+  reportId: string
+}
 
 export type ReportStoreErrorCode =
   | 'UNAVAILABLE'
@@ -103,6 +110,9 @@ function openDatabase(): Promise<IDBDatabase> {
       const db = request.result
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' })
+      }
+      if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
+        db.createObjectStore(MEDIA_STORE_NAME, { keyPath: 'reportId' })
       }
     }
 
@@ -264,6 +274,108 @@ export async function createReport(
         ),
       )
     }
+  })
+}
+
+function validateMediaDraft(media: ReportMediaDraft): void {
+  if (
+    !media ||
+    !(media.blob instanceof Blob) ||
+    media.mimeType !== 'image/jpeg' ||
+    !Number.isFinite(media.size) ||
+    media.size <= 0 ||
+    media.size !== media.blob.size ||
+    !Number.isFinite(media.width) ||
+    !Number.isFinite(media.height)
+  ) {
+    throw new ReportStoreError(
+      'WRITE_ERROR',
+      'La fotografía no tiene un formato local válido.',
+    )
+  }
+}
+
+/** Guarda reporte y fotografía en una sola transacción; si falla una, no queda la otra. */
+export async function createReportWithMedia(
+  report: CommunityReport,
+  media?: ReportMediaDraft,
+): Promise<CommunityReport> {
+  if (!media) return createReport(report)
+  const validated = validateStoredCommunityReport(report)
+  if (!validated.ok) {
+    throw new ReportStoreError('VALIDATION_ERROR', validated.errors.join(' '))
+  }
+  try {
+    validateMediaDraft(media)
+  } catch (err) {
+    throw err
+  }
+
+  const db = await openDatabase()
+  return new Promise<CommunityReport>((resolve, reject) => {
+    let requestError: DOMException | null = null
+    let settled = false
+    const rejectOnce = (error: ReportStoreError) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+
+    let tx: IDBTransaction | null = null
+    try {
+      tx = db.transaction([STORE_NAME, MEDIA_STORE_NAME], 'readwrite')
+      tx.objectStore(STORE_NAME).add(validated.value)
+      tx.objectStore(MEDIA_STORE_NAME).add({
+        reportId: validated.value.id,
+        blob: media.blob,
+        mimeType: media.mimeType,
+        size: media.size,
+        width: media.width,
+        height: media.height,
+        capturedAt: media.capturedAt,
+      } satisfies StoredReportMedia)
+    } catch (err) {
+      try { tx?.abort() } catch { /* la transacción puede haber terminado */ }
+      rejectOnce(new ReportStoreError('WRITE_ERROR', 'No se pudo guardar el reporte y su fotografía.', err))
+      return
+    }
+    if (!tx) {
+      rejectOnce(new ReportStoreError('WRITE_ERROR', 'No se pudo iniciar el almacenamiento local.'))
+      return
+    }
+    tx.onerror = () => { requestError = tx.error }
+    tx.oncomplete = () => {
+      if (settled) return
+      settled = true
+      resolve(validated.value)
+    }
+    tx.onabort = () => {
+      const error = requestError ?? tx.error
+      if (error?.name === 'ConstraintError') {
+        rejectOnce(new ReportStoreError('DUPLICATE_ID', 'Ya existe un reporte con este identificador. No se sobrescribió.', error))
+        return
+      }
+      const message = error?.name === 'QuotaExceededError'
+        ? 'No hay suficiente almacenamiento para guardar la fotografía.'
+        : 'No se pudo confirmar el almacenamiento del reporte y su fotografía.'
+      rejectOnce(new ReportStoreError('WRITE_ERROR', message, error))
+    }
+  })
+}
+
+export async function getReportMedia(reportId: string): Promise<StoredReportMedia | null> {
+  if (!isValidUuid(reportId)) {
+    throw new ReportStoreError('VALIDATION_ERROR', 'El identificador de la fotografía no es válido.')
+  }
+  const db = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MEDIA_STORE_NAME, 'readonly')
+    const request = tx.objectStore(MEDIA_STORE_NAME).get(reportId)
+    let value: StoredReportMedia | null = null
+    request.onsuccess = () => { value = (request.result as StoredReportMedia | undefined) ?? null }
+    request.onerror = () => reject(new ReportStoreError('READ_ERROR', 'No se pudo leer la fotografía local.', request.error))
+    tx.oncomplete = () => resolve(value)
+    tx.onerror = () => reject(new ReportStoreError('READ_ERROR', 'No se pudo leer la fotografía local.', tx.error))
   })
 }
 
@@ -500,7 +612,7 @@ export async function markReportSynced(id: string): Promise<CommunityReport> {
 
     let tx: IDBTransaction
     try {
-      tx = db.transaction(STORE_NAME, 'readwrite')
+      tx = db.transaction([STORE_NAME, MEDIA_STORE_NAME], 'readwrite')
     } catch (err) {
       rejectOnce(
         new ReportStoreError(
@@ -662,7 +774,7 @@ export async function deleteReport(id: string): Promise<void> {
 
     let tx: IDBTransaction
     try {
-      tx = db.transaction(STORE_NAME, 'readwrite')
+      tx = db.transaction([STORE_NAME, MEDIA_STORE_NAME], 'readwrite')
     } catch (err) {
       rejectOnce(
         new ReportStoreError(
@@ -677,6 +789,7 @@ export async function deleteReport(id: string): Promise<void> {
     let req: IDBRequest<undefined>
     try {
       req = tx.objectStore(STORE_NAME).delete(id)
+      tx.objectStore(MEDIA_STORE_NAME).delete(id)
     } catch (err) {
       try {
         tx.abort()
