@@ -1,0 +1,31 @@
+# dependencias
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# build
+dist/
+dist-ssr/
+*.local
+*.log
+*.db
+*.db-shm
+*.db-wal
+
+# datos: el repositorio publico NO contiene datos geograficos
+data/
+public/data/osm-exploratory.json
+public/data/territorial/
+
+# entorno
+.env
+.env.*
+!.env.example
+
+# metadatos del agente
+.oxcode-memory/
+
+# sistema
+Thumbs.db
+.DS_Store

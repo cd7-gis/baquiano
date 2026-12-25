@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BAQUIANO">
+  <rect width="512" height="512" fill="#0b1220"/>
+  <path d="M128 352 C176 304 184 240 256 216 C328 192 336 152 384 128"
+        fill="none" stroke="#3ea6ff" stroke-width="26" stroke-linecap="round"/>
+  <path d="M128 352 C176 304 184 240 256 216 C328 192 336 152 384 128"
+        fill="none" stroke="#0b1220" stroke-width="9" stroke-linecap="round"
+        stroke-dasharray="24 24"/>
+  <circle cx="128" cy="352" r="30" fill="#f5a524"/>
+  <circle cx="384" cy="128" r="30" fill="#34d399"/>
+</svg>
