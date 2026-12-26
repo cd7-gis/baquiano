@@ -12,14 +12,23 @@
  */
 
 import type { CommunityReport } from '../domain/communityReport'
-import { getAllReports, markReportSynced, saveRemoteReport } from './reportStore'
 import {
+  deleteReport,
+  getAllReports,
+  getLocalTombstones,
+  markReportSynced,
+  saveRemoteReport,
+} from './reportStore'
+import {
+  filterDeletedReports,
+  parseRemoteTombstone,
+  type RemoteTombstone,
+  type SyncPayload,
+  type SyncTransport,
   mergeRemoteReports,
   parseRemotePage,
   sharedSyncGate,
   syncPendingReports,
-  type SyncPayload,
-  type SyncTransport,
 } from './reportSync'
 
 /**
@@ -98,12 +107,27 @@ async function requestJson(url: string, init: RequestInit): Promise<RawResponse>
   }
 }
 
+/** Clave de localStorage donde el frontend puede guardar el token de acceso. */
+const AUTH_TOKEN_KEY = 'baquiano_auth_token'
+
+function readAccessToken(): string | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
 function createFetchTransport(base: string): SyncTransport {
   return {
     async post(_report: CommunityReport, payload: SyncPayload) {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      const token = readAccessToken()
+      if (token) headers['Authorization'] = `Bearer ${token}`
       const response = await requestJson(`${base}/api/v1/reports`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       })
       return {
@@ -190,7 +214,13 @@ export async function syncCommunityReports(): Promise<SyncSummary> {
     }`
     let response: RawResponse
     try {
-      response = await requestJson(`${base}/api/v1/reports?${query}`, { method: 'GET' })
+      const headers: Record<string, string> = {}
+      const token = readAccessToken()
+      if (token) headers['Authorization'] = `Bearer ${token}`
+      response = await requestJson(`${base}/api/v1/reports?${query}`, {
+        method: 'GET',
+        headers,
+      })
     } catch {
       break
     }
@@ -222,6 +252,55 @@ export async function syncCommunityReports(): Promise<SyncSummary> {
     } catch {
       // Un registro remoto no guardable no afecta a los datos locales.
     }
+  }
+
+  // --- Tombstones remotos: eliminar localmente los reportes borrados en el servidor ---
+  try {
+    const headers: Record<string, string> = {}
+    const token = readAccessToken()
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    const deletedResponse = await requestJson(`${base}/api/v1/reports/deleted`, {
+      method: 'GET',
+      headers,
+    })
+    if (deletedResponse.status === 200 && Array.isArray(deletedResponse.body)) {
+      const tombstones: RemoteTombstone[] = []
+      for (const raw of deletedResponse.body) {
+        const parsed = parseRemoteTombstone(raw)
+        if (parsed.ok) tombstones.push(parsed.value)
+      }
+      const refreshed = await getAllReports()
+      const { removedIds } = filterDeletedReports(refreshed, tombstones)
+      for (const id of removedIds) {
+        try {
+          await deleteReport(id)
+        } catch {
+          // Un reporte ya eliminado localmente no interrumpe el ciclo.
+        }
+      }
+    }
+  } catch {
+    // El backend puede no exponer /deleted; no bloquea la sincronización.
+  }
+
+  // --- Tombstones locales pendientes: intentar confirmar la eliminación en el servidor ---
+  try {
+    const localTombstones = await getLocalTombstones()
+    for (const tombstone of localTombstones) {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        const token = readAccessToken()
+        if (token) headers['Authorization'] = `Bearer ${token}`
+        await requestJson(`${base}/api/v1/reports/${encodeURIComponent(tombstone.reportId)}`, {
+          method: 'DELETE',
+          headers,
+        })
+      } catch {
+        // Si el servidor ya lo borró o no existe, el tombstone local sigue como registro de auditoría.
+      }
+    }
+  } catch {
+    // IndexedDB no disponible: no bloquea la sincronización.
   }
 
   return summary

@@ -417,3 +417,77 @@ export async function syncPendingReports(
 export function isSynced(report: CommunityReport): boolean {
   return report.syncStatus === 'SYNCED'
 }
+
+/** Identificador de un tombstone de eliminación recibido del servidor. */
+export interface RemoteTombstone {
+  reportId: string
+  deletedAt: string
+  deletedBy: string | null
+  version: number
+}
+
+export type TombstoneValidationResult =
+  | { ok: true; value: RemoteTombstone }
+  | { ok: false; errors: string[] }
+
+/**
+ * Valida un tombstone de eliminación remoto y lo convierte en registro local.
+ * Rechaza cualquier registro sin identificador válido o sin fecha de eliminación.
+ */
+export function parseRemoteTombstone(raw: unknown): TombstoneValidationResult {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, errors: ['El tombstone remoto no es un objeto válido.'] }
+  }
+  const record = raw as Record<string, unknown>
+  const errors: string[] = []
+
+  if (!isValidUuid(record.reportId)) {
+    errors.push('Identificador de reporte del tombstone no válido.')
+  }
+  if (typeof record.deletedAt !== 'string' || record.deletedAt.length === 0) {
+    errors.push('Fecha de eliminación del tombstone no válida.')
+  }
+
+  if (errors.length > 0) return { ok: false, errors }
+
+  return {
+    ok: true,
+    value: {
+      reportId: record.reportId as string,
+      deletedAt: record.deletedAt as string,
+      deletedBy:
+        typeof record.deletedBy === 'string' || record.deletedBy === null
+          ? (record.deletedBy as string | null)
+          : null,
+      version:
+        typeof record.version === 'number' && Number.isFinite(record.version)
+          ? record.version
+          : 1,
+    },
+  }
+}
+
+/**
+ * Filtra reportes locales que han sido eliminados remotamente mediante tombstone.
+ *
+ * Devuelve los reportes que deben conservarse (sin tombstone vigente) y los
+ * identificadores de los que deben eliminarse localmente.
+ */
+export function filterDeletedReports(
+  reports: readonly CommunityReport[],
+  tombstones: readonly RemoteTombstone[],
+): { kept: CommunityReport[]; removedIds: string[] } {
+  const deletedIds = new Set(tombstones.map((t) => t.reportId))
+  const kept: CommunityReport[] = []
+  const removedIds: string[] = []
+
+  for (const report of reports) {
+    if (deletedIds.has(report.id)) {
+      removedIds.push(report.id)
+    } else {
+      kept.push(report)
+    }
+  }
+
+  return { kept, removedIds }
+}

@@ -59,7 +59,7 @@ suite; see "Real-browser validation" below.
 ## Architecture (real)
 
 - **Frontend:** React + TypeScript + Vite + Leaflet (`src/App.tsx` coordinates map, local reports, optional sync, AI panel).
-- **Local persistence:** IndexedDB `baquiano` v2 (`community_reports`, `report_media`). Reports are kept offline and created as `PENDING_LOCAL` + `UNVERIFIED`. At most one optional local photo per report; photos are not sent to backend.
+- **Local persistence:** IndexedDB `baquiano` v3 (`community_reports`, `report_media`, `deleted_reports`). Reports are kept offline and created as `PENDING_LOCAL` + `UNVERIFIED`. At most one optional local photo per report; photos are not sent to backend.
 - **Backend:** FastAPI + SQLite (`backend/`). Server confirms upload as `SYNCED`; `SYNCED` does **not** mean field-verified.
 - **AI (F8):** `GET /api/ai/status`, `POST /api/ai/ask` with strict allowlist/context validation, server-side source catalog, per-query explicit community-context consent (minimal anonymized summary only), rate limit, timeout, no retries, no key logging. No real provider configured in this environment; endpoint returns `unavailable` (no simulation).
 
@@ -84,7 +84,7 @@ Technical/documentary evaluation completed; no official risk layers ingested int
 ## Verified locally (this branch)
 
 - Frontend tests: `node --test tests` (63 pass, 7 files).
-- Backend tests: `python -m pytest backend/tests -q` (43 pass, 1 Starlette deprecation warning).
+- Backend tests: `python -m pytest backend/tests -q` (75 pass, 1 Starlette deprecation warning).
 - F6 end-to-end probe against real uvicorn + temporary SQLite: 15/15 checks (201 create, idempotent 200 retry, 422 rejection of local-only fields, `vite preview` CORS).
 - Real-browser probe (Chrome 159 headless over CDP) against the production build: 48/48 checks (startup, map, layers, form, report with photo, persistence, joint delete, PWA, offline, reconnect, AI unavailable, mobile).
 - Production build: `npm run build` passes (Vite PWA generated; chunk-size warning only).
@@ -94,11 +94,11 @@ Technical/documentary evaluation completed; no official risk layers ingested int
 ## Not verified / pending
 
 - Human visual confirmation of the legend sheet on a real mobile device: DOM measurements show 390 px with no horizontal overflow, but the headless mobile capture does not paint the panel header where layout places it.
-- Remote delete: the backend exposes no `DELETE`, so a report deleted only on the device reappears on the next sync.
+- Remote delete synchronized: the backend exposes `DELETE /api/v1/reports/{id}` with tombstone (requires auth when `BAQUIANO_AUTH_ENABLED=true`). Deletions propagate between devices via `GET /api/v1/reports/deleted`.
 - Explicit per-report authorization before transmission: pending reports are sent automatically when a backend is configured and the device is online.
 - Real AI provider activation and real-provider test (requires authorized credentials).
 - F7-1 territorial context panel and any external-layer ingestion requiring license/terms confirmation.
-- Authentication/authorization, public deployment/HTTPS, photo sync.
+- Authentication/authorization: implemented and optional (enable with `BAQUIANO_AUTH_ENABLED=true`). Requires provisioning the first user with `backend/scripts/create_first_user.py`. Public deployment/HTTPS, photo sync.
 
 ## Real-browser validation (F9)
 
@@ -132,6 +132,75 @@ React rewrite the map container `className`, stripping Leaflet's classes
 - No credentials in the repository; AI keys are backend environment variables and are never logged.
 - SQLite is MVP storage: no backups or replication.
 - AI: without provider configuration `/api/ai/ask` returns 503 `unavailable` and the UI says so; no simulated answers.
+
+## F5.3/F5.4 — Authentication, authorization, and data protection (implemented, not enabled by default)
+
+The backend includes real authentication (PBKDF2-HMAC-SHA256 for passwords, HMAC-SHA256 tokens with constant-time comparison, login rate limiting, 900 s TTL) and authorization by ownership (`owner_id`) or role. It is available behind `BAQUIANO_AUTH_ENABLED=true` and **not enabled by default**: when disabled, behavior is identical to the current prototype (no auth).
+
+### Backend environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `BAQUIANO_AUTH_ENABLED` | `false` | Enables protected mode (auth required on report endpoints). |
+| `BAQUIANO_AUTH_SECRET` | *(required if enabled=true)* | Secret to sign and verify access tokens. |
+| `BAQUIANO_AUTH_ACCESS_TTL_SECONDS` | `900` | Access token lifetime in seconds. |
+
+### Authentication and report endpoints
+
+- `POST /auth/login`: authenticates user and issues a token (429 with `Retry-After: 300` after 5 failures in 300 s).
+- `POST /api/v1/reports`: requires auth; assigns `owner_id` from the authenticated user; returns 409 if an active tombstone exists for that UUID.
+- `GET /api/v1/reports`: requires auth; filters by `owner_id` unless a moderation role with global permission.
+- `GET /api/v1/reports/{id}`: requires auth; 401 without session, 403 if the report belongs to another user and no global role.
+- `DELETE /api/v1/reports/{id}`: requires auth; writes an idempotent tombstone (logical delete, no immediate physical deletion); 403 if it belongs to another user.
+- `GET /api/v1/reports/deleted`: requires auth; lists tombstones known to the server for delete synchronization.
+
+### Frontend
+
+- Login screen (`src/components/LoginForm.tsx`) with username and password; token stored in `localStorage` and sent as `Authorization: Bearer <token>` in sync requests when present.
+- "Sign out" button in the header that discards the token without deleting local data.
+- Tombstone synchronization: the frontend fetches `GET /api/v1/reports/deleted`, locally filters reports deleted on the server, and removes them from IndexedDB; it also attempts to confirm pending local tombstones via `DELETE`.
+- `src/lib/auth.ts`: `readToken`, `writeToken`, `clearToken`, and `login()`.
+
+### Provisioning the first user
+
+There is no public registration (`POST /auth/register` does not exist). The first administrator is created locally with `backend/scripts/create_first_user.py`:
+
+```powershell
+# PowerShell
+$env:BAQUIANO_DB_PATH = "C:\ruta\a\baquiano.db"
+$env:BAQUIANO_AUTH_ENABLED = "true"
+$env:BAQUIANO_AUTH_SECRET = "secreto-de-almenos-16-caracteres"
+python backend/scripts/create_first_user.py
+```
+
+```bash
+# bash/sh
+export BAQUIANO_DB_PATH="/ruta/a/baquiano.db"
+export BAQUIANO_AUTH_ENABLED="true"
+export BAQUIANO_AUTH_SECRET="secreto-de-almenos-16-caracteres"
+python backend/scripts/create_first_user.py
+```
+
+The script prompts for email and password interactively (password hidden via `getpass`), validates password strength, hashes with PBKDF2-HMAC-SHA256, and creates the user with `admin` role. No credentials are stored in the repository.
+
+Then sign in:
+
+```bash
+curl -X POST http://127.0.0.1:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "TU_EMAIL", "password": "TU_CONTRASENA"}'
+```
+
+### Prototype mode vs protected mode
+
+| Aspect | `BAQUIANO_AUTH_ENABLED=false` (default) | `BAQUIANO_AUTH_ENABLED=true` |
+|---|---|---|
+| `POST /api/v1/reports` | Public, no auth | Requires token; assigns `owner_id` |
+| `GET /api/v1/reports/{id}` | Public, no auth | Requires token; validates ownership |
+| `GET /api/v1/reports` | Public, no auth | Requires token; filters by owner |
+| `DELETE /api/v1/reports/{id}` | Not exposed | Requires token; writes tombstone |
+| `GET /api/v1/reports/deleted` | Not exposed | Requires token; lists tombstones |
+| Local reports behavior | Same as prototype | Same as prototype (IndexedDB local) |
 
 ## Limitations
 

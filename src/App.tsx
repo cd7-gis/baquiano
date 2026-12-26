@@ -28,10 +28,13 @@ import {
   deleteReport,
   getAllReports,
   getReportMedia,
+  saveLocalTombstone,
   type ReportStoreErrorCode,
 } from './lib/reportStore'
 import type { ReportMediaDraft } from './lib/reportMedia'
 import { isSyncConfigured, syncCommunityReports } from './lib/communitySync'
+import { clearToken, readToken } from './lib/auth'
+import LoginForm from './components/LoginForm'
 import {
   CARTOGRAPHY_STYLES,
   EQUIPMENT_PALETTE,
@@ -162,6 +165,22 @@ function writeBaseLayerPreference(value: BaseLayer): void {
   }
 }
 
+const DEVICE_ID_STORAGE_KEY = 'baquiano:deviceId'
+
+function readOrCreateDeviceId(): string {
+  if (typeof localStorage === 'undefined') return 'unknown'
+  try {
+    let id = localStorage.getItem(DEVICE_ID_STORAGE_KEY)
+    if (!id) {
+      id = crypto.randomUUID()
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, id)
+    }
+    return id
+  } catch {
+    return 'unknown'
+  }
+}
+
 export default function App() {
   const { t, formatNumber } = useI18n()
   const [osm, setOsm] = useState<OsmDataset | null>(null)
@@ -195,6 +214,32 @@ export default function App() {
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
   const [baseLayer, setBaseLayer] = useState<BaseLayer>(readBaseLayerPreference)
+
+  // Estado de autenticación (F5.3/F5.4). El token se lee de localStorage;
+  // la app NO se bloquea por ausencia de token: el login solo es necesario
+  // para operaciones protegidas (sincronización con backend).
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return false
+    try {
+      return readToken() !== null
+    } catch {
+      return false
+    }
+  })
+
+  // Diálogo de login opcional (no bloquea el mapa ni los reportes locales).
+  const [showLogin, setShowLogin] = useState(false)
+
+  const handleLogin = useCallback(() => {
+    setIsAuthenticated(true)
+    setShowLogin(false)
+  }, [])
+
+  const handleLogout = useCallback(() => {
+    clearToken()
+    setIsAuthenticated(false)
+    setShowLogin(false)
+  }, [clearToken])
 
   // Estado de reportes comunitarios persistidos en IndexedDB.
   const [reports, setReports] = useState<CommunityReport[]>([])
@@ -495,6 +540,24 @@ export default function App() {
       setDeleteErrorKey(null)
       setDeletingId(id)
       try {
+        // Guardar tombstone local antes de borrar, para que la siguiente
+        // sincronización suba la eliminación al servidor (cuando exista conexión).
+        const report = reports.find((r) => r.id === id)
+        if (report?.syncStatus === 'SYNCED') {
+          try {
+            const deviceId = readOrCreateDeviceId()
+            await saveLocalTombstone({
+              reportId: id,
+              deletedBy: null,
+              deletedAt: new Date().toISOString(),
+              deviceId,
+              version: 1,
+            })
+          } catch {
+            // El tombstone no es crítico: el borrado local sigue adelante.
+          }
+        }
+
         await deleteReport(id)
         const mediaUrl = reportMediaUrlsRef.current.get(id)
         if (mediaUrl) URL.revokeObjectURL(mediaUrl)
@@ -508,7 +571,7 @@ export default function App() {
         setDeletingId(null)
       }
     },
-    [resolveStoreErrorKey],
+    [reports, resolveStoreErrorKey],
   )
 
   /**
@@ -521,6 +584,13 @@ export default function App() {
       syncLockRef.current = true
       setSyncing(true)
       if (trigger === 'manual') setSyncFeedback(null)
+
+      if (!isAuthenticated) {
+        syncLockRef.current = false
+        setSyncing(false)
+        setSyncFeedback({ key: 'sync.authRequired' })
+        return
+      }
 
       try {
         const summary = await syncCommunityReports()
@@ -607,14 +677,34 @@ export default function App() {
           >
             {t('ai.open')}
           </button>
-          <ConnectionStatus
-            isOnline={isOnline}
-            baseAvailable={baseLayer === 'osm' ? baseAvailable : null}
-          />
+          {isAuthenticated ? (
+            <button
+              type="button"
+              className="btn-help-trigger"
+              onClick={handleLogout}
+              aria-label={t('auth.btnLogout')}
+            >
+              {t('auth.btnLogout')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-help-trigger"
+              onClick={() => setShowLogin(true)}
+              aria-label={t('auth.btnLogin')}
+            >
+              {t('auth.btnLogin')}
+            </button>
+          )}
           <LanguageSelector />
           <span className="badge-status">{t('header.statusBadge')}</span>
         </div>
       </header>
+
+      <ConnectionStatus
+        isOnline={isOnline}
+        baseAvailable={baseLayer === 'osm' ? baseAvailable : null}
+      />
 
       {status === 'no-data' && (
         <div className="notice" role="alert">
@@ -1200,6 +1290,12 @@ export default function App() {
         initialTab={helpTab ?? 'guide'}
         onClose={() => setHelpTab(null)}
       />
+      {showLogin && (
+        <LoginForm
+          onLogin={handleLogin}
+          onClose={() => setShowLogin(false)}
+        />
+      )}
     </div>
   )
 }

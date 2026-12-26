@@ -187,12 +187,8 @@ sequenceDiagram
 
 Limitaciones verificadas en navegador real (F9):
 
-- No existe borrado remoto (`DELETE`): un reporte eliminado solo en el
-  dispositivo se vuelve a descargar en la siguiente sincronización, porque el
-  servidor conserva el registro.
-- La transmisión de pendientes es automática al iniciar y al recuperar
-  conexión; no hay confirmación por reporte. El único consentimiento explícito
-  implementado es el de contexto comunitario del asistente de IA.
+- Borrado remoto sincronizado (`DELETE` con tombstone): disponible cuando `BAQUIANO_AUTH_ENABLED=true`. Los borrados se propagan entre dispositivos mediante `GET /api/v1/reports/deleted`.
+- La transmisión de pendientes es automática al iniciar y al recuperar conexión; no hay confirmación por reporte. El único consentimiento explícito implementado es el de contexto comunitario del asistente de IA.
 - La sincronización no mueve fotografías: `report_media` permanece solo en el
   dispositivo.
 

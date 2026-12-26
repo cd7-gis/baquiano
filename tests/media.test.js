@@ -24,10 +24,12 @@ describe('F3G-2 — validación de evidencia fotográfica', () => {
     )
   })
 
-  it('mantiene la migración aditiva en IndexedDB v2 con store separado', () => {
+  it('mantiene la migración aditiva en IndexedDB v3 con stores separados (reportes, medios, tombstones)', () => {
     const source = readFileSync(new URL('../src/lib/reportStore.ts', import.meta.url), 'utf8')
-    assert.match(source, /DB_VERSION = 2/)
+    assert.match(source, /DB_VERSION = 3/)
     assert.match(source, /MEDIA_STORE_NAME = 'report_media'/)
+    assert.match(source, /TOMBSTONE_STORE_NAME = 'deleted_reports'/)
     assert.match(source, /createObjectStore\(MEDIA_STORE_NAME/)
+    assert.match(source, /createObjectStore\(TOMBSTONE_STORE_NAME/)
   })
 })

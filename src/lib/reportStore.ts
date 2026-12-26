@@ -20,7 +20,8 @@ import type { ReportMediaDraft } from './reportMedia'
 export const DB_NAME = 'baquiano'
 export const STORE_NAME = 'community_reports'
 export const MEDIA_STORE_NAME = 'report_media'
-export const DB_VERSION = 2
+export const TOMBSTONE_STORE_NAME = 'deleted_reports'
+export const DB_VERSION = 3
 
 export interface StoredReportMedia extends ReportMediaDraft {
   reportId: string
@@ -113,6 +114,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
         db.createObjectStore(MEDIA_STORE_NAME, { keyPath: 'reportId' })
+      }
+      if (!db.objectStoreNames.contains(TOMBSTONE_STORE_NAME)) {
+        db.createObjectStore(TOMBSTONE_STORE_NAME, { keyPath: 'reportId' })
       }
     }
 
@@ -842,6 +846,234 @@ export async function deleteReport(id: string): Promise<void> {
       )
     }
   })
+}
+
+export interface LocalTombstone {
+  reportId: string
+  deletedBy: string | null
+  deletedAt: string
+  deviceId: string | null
+  version: number
+}
+
+/**
+ * Guarda un tombstone de eliminación local en IndexedDB.
+ * Usa `add` para no sobrescribir; si ya existe, se conserva el existente.
+ */
+export async function saveLocalTombstone(tombstone: LocalTombstone): Promise<void> {
+  if (!isValidUuid(tombstone.reportId)) {
+    throw new ReportStoreError(
+      'VALIDATION_ERROR',
+      'El identificador del tombstone no es un UUID válido.',
+    )
+  }
+  const db = await openDatabase()
+
+  return new Promise<void>((resolve, reject) => {
+    let settled = false
+
+    const rejectOnce = (error: ReportStoreError) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+
+    let tx: IDBTransaction
+    try {
+      tx = db.transaction(TOMBSTONE_STORE_NAME, 'readwrite')
+    } catch (err) {
+      rejectOnce(
+        new ReportStoreError(
+          'WRITE_ERROR',
+          'No se pudo iniciar la transacción del tombstone local.',
+          err,
+        ),
+      )
+      return
+    }
+
+    let req: IDBRequest<IDBValidKey>
+    try {
+      const store = tx.objectStore(TOMBSTONE_STORE_NAME)
+      req = store.add(tombstone)
+    } catch (err) {
+      try {
+        tx.abort()
+      } catch {
+        // La transacción puede ya haber finalizado.
+      }
+      rejectOnce(
+        new ReportStoreError(
+          'WRITE_ERROR',
+          'No se pudo registrar el tombstone local.',
+          err,
+        ),
+      )
+      return
+    }
+
+    req.onerror = () => {
+      // ConstraintError: el tombstone ya existe; no es un error crítico.
+      if ((req.error as DOMException)?.name === 'ConstraintError') {
+        if (!settled) {
+          settled = true
+          resolve()
+        }
+        return
+      }
+      rejectOnce(
+        new ReportStoreError(
+          'WRITE_ERROR',
+          'Error al guardar el tombstone local.',
+          req.error,
+        ),
+      )
+    }
+
+    tx.oncomplete = () => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true
+        reject(
+          new ReportStoreError(
+            'WRITE_ERROR',
+            'La escritura del tombstone local se canceló antes de confirmarse.',
+            tx.error,
+          ),
+        )
+      }
+    }
+
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true
+        reject(
+          new ReportStoreError(
+            'WRITE_ERROR',
+            'Error en la transacción del tombstone local.',
+            tx.error,
+          ),
+        )
+      }
+    }
+  })
+}
+
+/**
+ * Lee todos los tombstones de eliminación locales.
+ */
+export async function getLocalTombstones(): Promise<LocalTombstone[]> {
+  const db = await openDatabase()
+
+  return new Promise<LocalTombstone[]>((resolve, reject) => {
+    let rawRecords: unknown[] = []
+    let settled = false
+
+    const rejectOnce = (error: ReportStoreError) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+
+    let tx: IDBTransaction
+    try {
+      tx = db.transaction(TOMBSTONE_STORE_NAME, 'readonly')
+    } catch (err) {
+      rejectOnce(
+        new ReportStoreError(
+          'READ_ERROR',
+          'No se pudo iniciar la lectura de tombstones locales.',
+          err,
+        ),
+      )
+      return
+    }
+
+    let req: IDBRequest<unknown[]>
+    try {
+      req = tx.objectStore(TOMBSTONE_STORE_NAME).getAll()
+    } catch (err) {
+      rejectOnce(
+        new ReportStoreError(
+          'READ_ERROR',
+          'No se pudieron leer los tombstones guardados.',
+          err,
+        ),
+      )
+      return
+    }
+
+    req.onsuccess = () => {
+      rawRecords = Array.isArray(req.result) ? req.result : []
+    }
+
+    req.onerror = () => {
+      rejectOnce(
+        new ReportStoreError(
+          'READ_ERROR',
+          'Error al consultar los tombstones guardados.',
+          req.error,
+        ),
+      )
+    }
+
+    tx.oncomplete = () => {
+      if (settled) return
+      settled = true
+      const valid: LocalTombstone[] = []
+      for (const item of rawRecords) {
+        if (
+          item &&
+          typeof item === 'object' &&
+          typeof (item as Record<string, unknown>).reportId === 'string' &&
+          isValidUuid((item as Record<string, unknown>).reportId as string)
+        ) {
+          valid.push(item as LocalTombstone)
+        }
+      }
+      resolve(sortByNewestTombstones(valid))
+    }
+
+    tx.onabort = () => {
+      rejectOnce(
+        new ReportStoreError(
+          'READ_ERROR',
+          'La lectura de tombstones locales fue cancelada.',
+          tx.error,
+        ),
+      )
+    }
+
+    tx.onerror = () => {
+      rejectOnce(
+        new ReportStoreError(
+          'READ_ERROR',
+          'Error en la transacción de lectura de tombstones locales.',
+          tx.error,
+        ),
+      )
+    }
+  })
+}
+
+/**
+ * Indica si existe un tombstone local para un reporte dado.
+ */
+export async function hasLocalTombstone(reportId: string): Promise<boolean> {
+  if (!isValidUuid(reportId)) {
+    return false
+  }
+  const tombstones = await getLocalTombstones()
+  return tombstones.some((t) => t.reportId === reportId)
+}
+
+function sortByNewestTombstones(tombstones: LocalTombstone[]): LocalTombstone[] {
+  return [...tombstones].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
 }
 
 export function closeReportStore(): void {

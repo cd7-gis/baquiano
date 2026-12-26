@@ -398,6 +398,7 @@ export const es = {
   'sync.note':
     'Los reportes se guardan primero en este dispositivo. Con conexión se envían al servidor comunitario; sin conexión permanecen aquí.',
   'sync.button': 'Sincronizar ahora',
+  'sync.authRequired': 'Inicia sesión para sincronizar con el servidor.',
   'sync.running': 'Sincronizando…',
   'sync.offline': 'Sin conexión: los reportes siguen guardados en este dispositivo.',
   'sync.unavailable': 'La sincronización con el servidor no está configurada en esta versión.',
@@ -640,6 +641,19 @@ export const es = {
   'ai.willSendTitle': 'Se enviará (resumen mínimo):',
   'ai.willNotSend': 'No se enviará: fotos, coordenadas, IDs, descripciones, nombres ni datos personales.',
   'ai.footerNote': 'Las respuestas son explicativas y deben contrastarse con fuentes oficiales y verificación en terreno.',
+
+  // Autenticación (F5.3/F5.4)
+  'auth.title': 'Iniciar sesión',
+  'auth.subtitle': 'Accede con tu usuario para sincronizar reportes con el servidor.',
+  'auth.labelUsername': 'Usuario',
+  'auth.labelPassword': 'Contraseña',
+  'auth.btnLogin': 'Ingresar',
+  'auth.btnLogout': 'Cerrar sesión',
+  'auth.btnClose': 'Cerrar',
+  'auth.syncNotConfigured': 'La sincronización con el servidor no está configurada en esta versión.',
+  'auth.loggingIn': 'Ingresando…',
+  'auth.error.invalidCredentials': 'Usuario o contraseña incorrectos.',
+  'auth.deviceOnlyNote': 'Sin sesión, los reportes solo se guardan en este dispositivo.',
 } as const
 
 export type TranslationKey = keyof typeof es

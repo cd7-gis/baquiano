@@ -398,6 +398,7 @@ export const en: Dictionary = {
   'sync.note':
     'Reports are saved on this device first. With a connection they are sent to the community server; without one they stay here.',
   'sync.button': 'Sync now',
+  'sync.authRequired': 'Sign in to sync with the server.',
   'sync.running': 'Syncing…',
   'sync.offline': 'Offline: reports remain saved on this device.',
   'sync.unavailable': 'Server synchronization is not configured in this version.',
@@ -639,4 +640,17 @@ export const en: Dictionary = {
   'ai.willSendTitle': 'Will be sent (minimal summary):',
   'ai.willNotSend': 'Will NOT be sent: photos, coordinates, IDs, descriptions, names, or personal data.',
   'ai.footerNote': 'Responses are explanatory and should be checked against official sources and field verification.',
+
+  // Authentication (F5.3/F5.4)
+  'auth.title': 'Sign in',
+  'auth.subtitle': 'Sign in with your user to sync reports with the server.',
+  'auth.labelUsername': 'Username',
+  'auth.labelPassword': 'Password',
+  'auth.btnLogin': 'Sign in',
+  'auth.btnLogout': 'Sign out',
+  'auth.btnClose': 'Close',
+  'auth.syncNotConfigured': 'Server synchronization is not configured in this version.',
+  'auth.loggingIn': 'Signing in…',
+  'auth.error.invalidCredentials': 'Invalid username or password.',
+  'auth.deviceOnlyNote': 'Without a session, reports are only saved on this device.',
 }

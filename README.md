@@ -51,7 +51,7 @@ navegador con puerto de depuración). Su procedimiento está descrito en
 
 - **Frontend:** React + TypeScript + Vite + Leaflet. `src/App.tsx` coordina
   carga territorial, mapa, reportes locales y sincronización opcional.
-- **Persistencia local:** IndexedDB `baquiano` v2, stores `community_reports`
+- **Persistencia local:** IndexedDB `baquiano` v3, stores `community_reports`, `report_media`, `deleted_reports`
   (`keyPath: 'id'`) y `report_media` (`keyPath: 'reportId'`). Los reportes se
   conservan sin conexión y se crean con `PENDING_LOCAL` y `UNVERIFIED`. Cada
   reporte puede tener como máximo una fotografía local opcional, almacenada en
@@ -138,7 +138,7 @@ Atribución requerida para los conjuntos DAP (`CC BY-SA 4.0`):
 ### D. Datos comunitarios
 
 - Reportes georreferenciados creados manualmente por usuarios desde la interfaz (`Crear reporte`).
-- **Almacenamiento:** local en **IndexedDB** (`baquiano` v2, stores `community_reports` y `report_media`).
+- **Almacenamiento:** local en **IndexedDB** (`baquiano` v3, stores `community_reports`, `report_media`, `deleted_reports`)
 - **Fotografías:** una opcional por reporte, en `report_media`, asociada por `reportId`. Entrada JPEG, PNG o WebP hasta 10 MB; se re-encoda a JPEG, máximo 1600 px y 300 KB almacenados, y se eliminan metadatos EXIF mediante canvas. No se incluyen en el payload de F6 ni se sincronizan al servidor.
 - **Sincronización opcional:** FastAPI mediante `VITE_BAQUIANO_API_BASE`; no sustituye el almacenamiento local ni transporta fotografías.
 - **Estados:** `PENDING_LOCAL` indica pendiente en el dispositivo, `SYNCED` confirma recepción del servidor y `UNVERIFIED` indica que no existe verificación en terreno.
@@ -154,7 +154,7 @@ Atribución requerida para los conjuntos DAP (`CC BY-SA 4.0`):
 ## Arquitectura (resumen)
 
 - Frontend: React + TypeScript + Vite + Leaflet (`src/`), PWA con Workbox.
-- Persistencia local: IndexedDB `baquiano` v2 (`community_reports`, `report_media`), offline-first.
+- Persistencia local: IndexedDB `baquiano` v3 (`community_reports`, `report_media`, `deleted_reports`), offline-first.
 - Backend opcional: FastAPI + SQLite (`backend/`) para sync de reportes y endpoints IA.
 - IA F8: solo contexto territorial permitido (allowlist), sin simulación; proveedor real no activado por defecto.
 - Diagramas técnicos detallados: `docs/BLUEPRINT_TECNICO_F9.md`.
@@ -247,7 +247,7 @@ BAQUIANO se entrega como prototipo estudiantil independiente para Cosmo Hacks 20
 ### Funcionalidades implementadas
 - Mapa territorial con Leaflet (OpenStreetMap)
 - PWA con Workbox y shell disponible offline
-- Persistencia local en IndexedDB `baquiano` v2 (`community_reports`, `report_media`)
+- Persistencia local en IndexedDB `baquiano` v3 (`community_reports`, `report_media`, `deleted_reports`)
 - Reportes comunitarios georreferenciados (`Crear reporte`)
 - Fotografías locales opcionales (F3G-2): una por reporte, re-encodo a JPEG ≤1600 px y ≤300 KB, EXIF eliminado, no sincronizadas
 - Eliminación conjunta atómica de reporte + fotografía (`deleteReport` con transacción en ambos almacenes)
@@ -259,7 +259,7 @@ BAQUIANO se entrega como prototipo estudiantil independiente para Cosmo Hacks 20
 ### Funcionalidades verificadas (local, esta rama)
 - TypeScript (`tsc --noEmit`) y build de Vite pasan
 - 63 pruebas frontend pasan (`node --test tests`, 7 archivos): modelo, media, eliminación conjunta con IndexedDB en memoria, contrato de sincronización, cartografía, estadísticas y paridad ES/EN
-- 43 pruebas backend pasan (`python -m pytest backend/tests -q`): API de reportes + IA (`/api/ai/status`, `/api/ai/ask`) con allowlist, consentimiento comunitario, límites y manejo de errores
+- 75 pruebas backend pasan (`python -m pytest backend/tests -q`): API de reportes + autenticación + autorización + IA (`/api/ai/status`, `/api/ai/ask`) con allowlist, consentimiento comunitario, límites y manejo de errores
 - Sonda E2E F6 contra uvicorn real con SQLite temporal: 15/15 comprobaciones (alta 201, reintento idempotente 200, rechazo 422 de campos locales, CORS de `vite preview`)
 - Sonda de navegador real (Chrome 159 headless + CDP) sobre el build de producción: 48/48 comprobaciones (arranque, mapa, capas, formulario, alta con foto, persistencia, borrado conjunto, PWA, offline, reconexión, IA no configurada, móvil)
 - Smoke backend real local: `/api/v1/health` OK y `/api/ai/status` => `unavailable` sin proveedor (sin simulación)
@@ -270,9 +270,9 @@ BAQUIANO se entrega como prototipo estudiantil independiente para Cosmo Hacks 20
 - Confirmación visual del panel de leyenda en un dispositivo móvil real: la medición DOM da 390 px sin desbordamiento horizontal, pero la captura móvil de Chrome headless no pinta el encabezado del panel donde el layout lo sitúa; requiere comprobación humana en móvil
 - F7-1: panel "Contexto territorial" (catálogo local de fuentes oficiales, sin predicción, sin cálculo de riesgo, sin alertas, sin ingestión sin licencia)
 - F8: activación con proveedor real (código implementado y validado localmente; falta credencial/configuración real autorizada y prueba real). Sin proveedor responde `unavailable` (sin simulación)
-- Borrado remoto: el backend no expone `DELETE`, así que un reporte eliminado solo en el dispositivo reaparece en la siguiente sincronización
-- Autorización explícita por reporte antes de transmitir: hoy los pendientes se envían de forma automática con backend configurado y conexión
-- Autenticación y autorización de usuarios
+- Borrado remoto sincronizado: el backend expone `DELETE /api/v1/reports/{id}` con tombstone (requiere auth cuando `BAQUIANO_AUTH_ENABLED=true`). Los borrados se propagan entre dispositivos mediante `GET /api/v1/reports/deleted`.
+- Autorización explícita por reporte antes de transmitir: hoy los pendientes se envían de forma automática con backend configurado y conexión.
+- Autenticación y autorización de usuarios: implementadas y opcionales (activar con `BAQUIANO_AUTH_ENABLED=true`). Requieren provisionar el primer usuario con `backend/scripts/create_first_user.py`.
 - Despliegue público y HTTPS
 - Fotografías sincronizadas
 
@@ -334,6 +334,45 @@ queda pendiente de comprobación humana en dispositivo.
 - **Secretos:** ninguna credencial vive en el repositorio; las claves de IA son variables de entorno del backend y no se registran en logs.
 - **Almacenamiento:** SQLite local de MVP, sin copias de seguridad ni réplica; no sustituye una base gestionada.
 - **IA:** sin `BAQUIANO_AI_API_KEY` y `BAQUIANO_AI_PROVIDER`, `/api/ai/ask` responde 503 `unavailable` y la interfaz lo muestra; no hay respuestas simuladas.
+
+## F5.3/F5.4 — Autenticación, autorización y protección de datos (implementado, no activado por defecto)
+
+El backend incluye autenticación real (PBKDF2-HMAC-SHA256 para contraseñas, tokens HMAC-SHA256 con comparación constante, rate limiting de login, TTL de 900 s) y autorización por propiedad (`owner_id`) o rol. Está disponible detrás de `BAQUIANO_AUTH_ENABLED=true` y **no está activado por defecto**: cuando está desactivado, el comportamiento es idéntico al prototipo actual (sin auth).
+
+### Variables de entorno del backend
+
+| Variable | Valor por defecto | Descripción |
+|---|---|---|
+| `BAQUIANO_AUTH_ENABLED` | `false` | Activa el modo protegido (auth requerida en endpoints de reportes). |
+| `BAQUIANO_AUTH_SECRET` | *(requerido si enabled=true)* | Secreto para firmar y verificar tokens de acceso. |
+| `BAQUIANO_AUTH_ACCESS_TTL_SECONDS` | `900` | Tiempo de vida del token de acceso en segundos. |
+
+### Endpoints de autenticación y reportes
+
+- `POST /auth/login`: autentica usuario y emite token (429 con `Retry-After: 300` tras 5 fallos en 300 s).
+- `POST /api/v1/reports`: requiere auth; asigna `owner_id` al usuario autenticado; devuelve 409 si existe un tombstone vigente para ese UUID.
+- `GET /api/v1/reports`: requiere auth; filtra por `owner_id` salvo rol de moderación con permiso global.
+- `GET /api/v1/reports/{id}`: requiere auth; 401 sin sesión, 403 si el reporte es ajeno y no hay rol global.
+- `DELETE /api/v1/reports/{id}`: requiere auth; escribe un tombstone idempotente (borrado lógico, no físico inmediato); 403 si es ajeno.
+- `GET /api/v1/reports/deleted`: requiere auth; lista los tombstones conocidos por el servidor para sincronización de borrados.
+
+### Frontend
+
+- Pantalla de login (`src/components/LoginForm.tsx`) con usuario y contraseña; el token se guarda en `localStorage` y se envía como `Authorization: Bearer <token>` en las peticiones de sincronización cuando existe.
+- Botón "Cerrar sesión" en el header que descarta el token y vuelve a la pantalla de login.
+- Sincronización de tombstones: el frontend obtiene `GET /api/v1/reports/deleted`, filtra localmente los reportes borrados en el servidor y los elimina de IndexedDB; también intenta confirmar tombstones locales pendientes mediante `DELETE`.
+- `src/lib/auth.ts`: funciones `readToken`, `writeToken`, `clearToken` y `login()`.
+
+### Modo prototipo vs modo protegido
+
+| Aspecto | `BAQUIANO_AUTH_ENABLED=false` (default) | `BAQUIANO_AUTH_ENABLED=true` |
+|---|---|---|
+| `POST /api/v1/reports` | Público, sin auth | Requiere token; asigna `owner_id` |
+| `GET /api/v1/reports/{id}` | Público, sin auth | Requiere token; valida propiedad |
+| `GET /api/v1/reports` | Público, sin auth | Requiere token; filtra por propietario |
+| `DELETE /api/v1/reports/{id}` | No expuesto | Requiere token; escribe tombstone |
+| `GET /api/v1/reports/deleted` | No expuesto | Requiere token; lista tombstones |
+| Comportamiento reportes locales | Igual al prototipo | Igual al prototipo (IndexedDB local) |
 
 ## Limitaciones temporales, espaciales y metodológicas
 
