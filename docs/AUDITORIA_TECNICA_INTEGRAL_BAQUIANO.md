@@ -2,8 +2,8 @@
 
 **Proyecto:** BAQUIANO — PWA cartográfica comunitaria  
 **Ámbito:** Fases F1 a F9 (todo el ciclo de desarrollo)  
-**Rama auditada:** `chore/f9-production-readiness` (HEAD `de6c358`)  
-**Base:** `main` (`b814840`, sin modificar)  
+**Rama auditada (histórica):** `chore/f9-production-readiness` (HEAD `de6c358`, en el momento de la auditoría).
+**Base (histórica):** `main` (`b814840`, sin modificar en el momento de la auditoría). La rama `main` actual incluye la fusión de `chore/f9-production-readiness` y el commit documental posterior (`ed08337`).
 **Fecha:** 2026-12-26  
 **Metodología:** revisión de código fuente, pruebas automatizadas, validación en navegador real, inspección de dependencias y documentación.
 
@@ -23,7 +23,7 @@
 | Documentación | VERDE | 5 docs cubren arquitectura, seguridad, F8, informe ejecutivo, auditoría |
 | Despliegue/producción | ROJO | No activado por defecto; requiere HTTPS/TLS, secreto de auth, primer usuario, backups |
 
-**Veredicto general:** Código listo para merge a `main` y publicación en `origin`. No apto para producción real sin activación de auth, TLS y decisiones de despliegue.
+**Veredicto general:** Código fusionado en `main` y publicado en `origin`. No apto para producción real sin activación de auth, TLS y decisiones de despliegue.
 
 ---
 
@@ -269,4 +269,4 @@ BAQUIANO alcanza la fase F9 con todas las funcionalidades planeadas implementada
 
 La autenticación y autorización (F5.3/F5.4) están implementadas con criptografía de stdlib (PBKDF2-HMAC-SHA256, HMAC-SHA256), rate limiting, autorización por propiedad y rol, y tombstones para borrado sincronizado. El modo protegido no está activado por defecto (`BAQUIANO_AUTH_ENABLED=false`) y requiere configuración de despliegue para activarse.
 
-**Recomendación:** Fusionar `chore/f9-production-readiness` a `main` (fast-forward) y publicar en `origin`. No declarar producción hasta completar las decisiones de despliegue enumeradas en la sección 10.
+**Recomendación:** No declarar producción hasta completar las decisiones de despliegue enumeradas en la sección 10.

@@ -1,8 +1,10 @@
 # BAQUIANO — F5.2: Diseño de Identidad, Autorización y Protección de Datos
 
-**Estado:** documento de diagnóstico y diseño. **No implementa autenticación, no modifica F3G-2/F6/F8 funcionalmente, no requiere commit ni push.** Sirve de base para que el proyecto evolucione a staging sin comprometer datos de la comunidad.
+> **ADVERTENCIA DE CONSISTENCIA DOCUMENTAL:** Las secciones 1 a 17 describen el estado de BAQUIANO **antes de la implementación de F5.3/F5.4** (diagnóstico de la fase F5.2, registro histórico). No reflejan el estado actual del repositorio tras la fusión de `chore/f9-production-readiness` en `main`. La implementación real de autenticación, autorización y tombstones está documentada en la **sección 18** ("Estado de implementación (F5.3 / F5.4)"). No interpretar las secciones históricas como estado vigente.
 
-**Ámbito:** rama `chore/f9-production-readiness`, commit base `845a5da` (main `b814840` sin cambios). Cambios locales no commiteados: `backend/app/main.py` (CORS endurecido, previo) y `backend/tests/test_f9_hardening.py` (2 pruebas CORS nuevas, sin rastrear). Este documento (`docs/SEGURIDAD_IDENTIDAD_AUTORIZACION.md`) es nuevo y sin rastrear.
+**Estado:** documento de diagnóstico y diseño (fase F5.2, registro histórico). La implementación posterior de F5.3/F5.4 está en la sección 18.
+
+**Ámbito (histórico, pre-F5.3/F5.4):** rama `chore/f9-production-readiness`, commit base `845a5da` (main `b814840` sin cambios en ese momento). Este documento (`docs/SEGURIDAD_IDENTIDAD_AUTORIZACION.md`) fue creado antes de la fusión F9 y permanece como registro del diagnóstico previo.
 
 ---
 
@@ -140,7 +142,9 @@ No se asume que todos los reportes comunitarios deban ser privados ni que todos 
 
 ---
 
-## 6. Diseño de identidad y autenticación
+## 6. Diseño de identidad y autenticación (propuesta original, fase F5.2)
+
+Esta sección recoge el diseño originalmente propuesto antes de F5.3/F5.4. La solución finalmente implementada se documenta en la sección 18 y difiere en el algoritmo criptográfico: se usaron PBKDF2-HMAC-SHA256 para contraseñas y tokens firmados con HMAC-SHA256 (no JWT ni bcrypt/Argon2).
 
 ### 6.1 Identidad de usuario
 - Modelo mínimo `User`: `id` (UUID), `email` o `username` único, `password_hash` (bcrypt/argon2, nunca texto plano), `role`, `created_at`, `is_active`.
@@ -336,7 +340,7 @@ flowchart TB
 
 ### 11.6 Protección en tránsito y reposo
 - En tránsito: TLS recomendado (proxy/WAF); CORS endurecido ya implementado (rechazo de `*` y vacíos).
-- En reposo: SQLite con contraseñas hasheadas (bcrypt/argon2); JWT firmado con secreto por variable de entorno.
+- En reposo: SQLite con contraseñas hasheadas (propuesta histórica: bcrypt/argon2; implementado en F5.3: PBKDF2-HMAC-SHA256); token firmado con secreto por variable de entorno (propuesto históricamente: JWT; implementado en F5.3: HMAC-SHA256).
 
 ### 11.7 No alteración de F8
 Este diseño no modifica las reglas de privacidad y consentimiento de F8 (consentimiento granular por consulta, contexto minimizado, sin proveedor real de IA).
@@ -377,7 +381,7 @@ Este diseño no modifica las reglas de privacidad y consentimiento de F8 (consen
 | Reportes históricos sin `owner_id` no tienen propietario claro | Media | Decidir política: anónimos permanentes o usuario legacy; no modificar automáticamente |
 | Rate limiting en memoria no es WAF | Media | Documentar requerimiento de proxy/WAF en producción |
 | Fotografías si se suben necesitan almacenamiento privado | Media | Almacenamiento privado por propietario, sin EXIF, URL firmada de corta duración |
-| JWT secreto por env var; rotación/revocación pendientes | Media | Gestión de secretos, rotación de JWT, lista negra JTI o versión de usuario |
+| Secreto de token por env var; rotación/revocación pendientes | Media | Gestión de secretos, rotación de token, lista negra o versión de usuario |
 | Sincronización no distingue propietario entre dispositivos | Media | Decidir visibilidad/borrado de reportes sincronizados por otro usuario |
 | No hay backups ni política de retención | Media | Automatizar backups de SQLite; definir política de retención de tombstones |
 

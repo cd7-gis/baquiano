@@ -19,7 +19,7 @@ La fase F9 cierra la preparación para producción con:
 - **Validación en navegador real:** 48/48 comprobaciones OK en Chrome headless (F9 browser probe).
 - **Documentación completa:** seguridad/identidad/autorización, blueprint técnico F9, fase 8 IA contextual, informe ejecutivo y auditoría técnica integral.
 
-**Veredicto:** El código está listo para fusionarse a `main` y publicarse en `origin`. La aplicación no está activada en modo protegido por defecto (`BAQUIANO_AUTH_ENABLED=false`); activarla requiere `BAQUIANO_AUTH_SECRET`, HTTPS/TLS por infraestructura, y provisión del primer usuario mediante `backend/scripts/create_first_user.py`.
+**Veredicto:** El código se ha fusionado en `main` (fast-forward) y se ha publicado en `origin`. La aplicación no está activada en modo protegido por defecto (`BAQUIANO_AUTH_ENABLED=false`); activarla requiere `BAQUIANO_AUTH_SECRET`, HTTPS/TLS por infraestructura, y provisión del primer usuario mediante `backend/scripts/create_first_user.py`.
 
 ---
 
@@ -126,7 +126,7 @@ La fase F9 cierra la preparación para producción con:
 
 ## 7. Conclusión y recomendaciones
 
-BAQUIANO alcanza la fase F9 con todas las funcionalidades planeadas implementadas y verificadas. El código está listo para fusionarse a `main` y publicarse en `origin`.
+BAQUIANO alcanza la fase F9 con todas las funcionalidades planeadas implementadas y verificadas. El código se ha fusionado en `main` (fast-forward) y se ha publicado en `origin`.
 
 **Recomendaciones para despliegue real:**
 
