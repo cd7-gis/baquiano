@@ -1348,7 +1348,7 @@ export default function MapView({
   return (
     <div
       ref={containerRef}
-      className={selectingLocation ? 'map is-selecting-location' : 'map'}
+      className="map"
       data-base-layer={baseLayer}
       data-selecting-location={selectingLocation ? 'true' : 'false'}
       aria-label={t('map.ariaLabel')}

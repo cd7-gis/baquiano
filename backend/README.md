@@ -23,6 +23,17 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 Si no se define `BAQUIANO_DB_PATH`, SQLite se crea en `backend/data/`. Para
 pruebas, utilizar siempre una ruta temporal aislada.
 
+Otras variables de entorno:
+
+- `BAQUIANO_CORS_ORIGINS`: orígenes permitidos separados por comas. Por defecto
+  solo `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`
+  y `http://127.0.0.1:4173`. En producción debe indicarse el origen exacto del
+  frontend; no se usa `*` y `allow_credentials` es `False`.
+- `BAQUIANO_RATE_LIMIT_PER_MINUTE` (60) para `POST /api/v1/reports` y
+  `BAQUIANO_AI_RATE_LIMIT_PER_MINUTE` (8) para `POST /api/ai/ask`.
+- `BAQUIANO_AI_*`: ver `../docs/FASE_8_IA_CONTEXTUAL.md`. Sin configuración la IA
+  responde `unavailable` (503), sin simulación.
+
 ## Endpoints
 
 ```text
@@ -59,8 +70,12 @@ animales siguen siendo legibles.
 ## Pruebas
 
 ```powershell
-python -m pytest backend/tests/test_api.py -q
+python -m pytest backend/tests -q
 ```
+
+`backend/tests/conftest.py` agrega `backend/` al `sys.path`, así que no hace
+falta definir `PYTHONPATH`. La batería completa son 43 pruebas (API de reportes
+e IA).
 
 La sonda E2E de F6 se ejecuta contra un servidor real y una SQLite temporal:
 
@@ -77,6 +92,9 @@ eliminarse al terminar.
 ## Limitaciones reales
 
 - No hay autenticación, autorización por usuario ni moderación.
+- No existe `DELETE /api/v1/reports/{id}`: un reporte borrado solo en el
+  dispositivo reaparece en la siguiente sincronización, porque el servidor lo
+  conserva y la app lo vuelve a descargar.
 - SQLite es una persistencia local de MVP, no una base distribuida.
 - No hay despliegue público ni TLS configurado por este proyecto.
 - El rate limiting es básico y no sustituye controles de infraestructura.
@@ -85,5 +103,6 @@ eliminarse al terminar.
   mantienen fuera de la publicación Git cuando la licencia o redistribución no
   está suficientemente justificada.
 - No hay fotografías sincronizadas.
-- No existe integración funcional de IA: `src/lib/aiContext.ts` es únicamente
-  un contrato de contexto.
+- IA contextual (F8): implementada en `app/ai_routes.py` y `app/ai_service.py`,
+  **no activada** sin credenciales reales. Sin configuración responde `unavailable`
+  (HTTP 503) sin simulación. Ver `../docs/FASE_8_IA_CONTEXTUAL.md`.

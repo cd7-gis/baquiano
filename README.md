@@ -1,5 +1,7 @@
 # BAQUIANO
 
+> English version: [README.en.md](README.en.md)
+
 PWA cartográfica comunitaria (bilingüe ES/EN) para documentar caminos rurales, visualizar infraestructura territorial y registrar obstáculos georreferenciados en el contexto de **Medellín** y **San Antonio de Prado** (**El Salado** como área piloto provisional).
 
 > **Aviso fundamental:** BAQUIANO **no** es un navegador convencional ni certifica la transitabilidad, seguridad o acceso público de ninguna vía. Todo dato se presenta con su procedencia, fecha y limitaciones explícitas.
@@ -31,13 +33,19 @@ npm run dev
 Pruebas y compilación:
 
 ```bash
-node --test tests/model.test.js tests/media.test.js tests/reportStoreDelete.test.js
+node --test tests
+python -m pytest backend/tests -q
 npm run build
 ```
 
-La prueba `reportStoreDelete.test.js` usa un IndexedDB en memoria para ejercitar
-el alcance transaccional y el rollback de `deleteReport`; no sustituye la
-verificación final en un navegador real.
+`node --test tests` ejecuta 63 pruebas en 7 archivos: modelo de reporte,
+validación de fotografías, borrado conjunto con IndexedDB en memoria,
+sincronización, cartografía, estadísticas territoriales y paridad ES/EN.
+
+Las sondas `tests/_f6_e2e_probe.mjs` y `tests/_f9_browser_probe.mjs` no forman
+parte de esa batería porque necesitan servicios reales (backend FastAPI y un
+navegador con puerto de depuración). Su procedimiento está descrito en
+«Validación en navegador real» más abajo.
 
 ## Arquitectura y ejecución integrada
 
@@ -142,6 +150,15 @@ Atribución requerida para los conjuntos DAP (`CC BY-SA 4.0`):
 
 ---
 
+
+## Arquitectura (resumen)
+
+- Frontend: React + TypeScript + Vite + Leaflet (`src/`), PWA con Workbox.
+- Persistencia local: IndexedDB `baquiano` v2 (`community_reports`, `report_media`), offline-first.
+- Backend opcional: FastAPI + SQLite (`backend/`) para sync de reportes y endpoints IA.
+- IA F8: solo contexto territorial permitido (allowlist), sin simulación; proveedor real no activado por defecto.
+- Diagramas técnicos detallados: `docs/BLUEPRINT_TECNICO_F9.md`.
+
 ## F8 — Asistente territorial (IA contextual)
 
 Estado: **implementado en código / no activado con proveedor real** (sin credencial configurada en este entorno). No se simulan respuestas de IA.
@@ -239,25 +256,84 @@ BAQUIANO se entrega como prototipo estudiantil independiente para Cosmo Hacks 20
 - Sincronización bidireccional opcional vía `VITE_BAQUIANO_API_BASE`
 - Bilingüe ES/EN (`src/i18n/es.ts`, `src/i18n/en.ts`)
 
-### Funcionalidades verificadas
+### Funcionalidades verificadas (local, esta rama)
 - TypeScript (`tsc --noEmit`) y build de Vite pasan
-- 25 pruebas automáticas pasan (`node --test`): modelo, validación de media, eliminación conjunta con fake IndexedDB
-- 11 entradas precacheadas en PWA
-- Evidencia parcial en navegador (Director): migración v1 → v2, conservación de reportes históricos, creación/cierre/reapertura con foto
+- 63 pruebas frontend pasan (`node --test tests`, 7 archivos): modelo, media, eliminación conjunta con IndexedDB en memoria, contrato de sincronización, cartografía, estadísticas y paridad ES/EN
+- 43 pruebas backend pasan (`python -m pytest backend/tests -q`): API de reportes + IA (`/api/ai/status`, `/api/ai/ask`) con allowlist, consentimiento comunitario, límites y manejo de errores
+- Sonda E2E F6 contra uvicorn real con SQLite temporal: 15/15 comprobaciones (alta 201, reintento idempotente 200, rechazo 422 de campos locales, CORS de `vite preview`)
+- Sonda de navegador real (Chrome 159 headless + CDP) sobre el build de producción: 48/48 comprobaciones (arranque, mapa, capas, formulario, alta con foto, persistencia, borrado conjunto, PWA, offline, reconexión, IA no configurada, móvil)
+- Smoke backend real local: `/api/v1/health` OK y `/api/ai/status` => `unavailable` sin proveedor (sin simulación)
+- 8 URL únicas precacheadas por Workbox (el manifiesto declara 11 entradas porque `includeAssets` duplica iconos y manifiesto)
+- `git diff --check` sin errores de whitespace en cambios actuales (solo advertencias CRLF de Windows)
 
 ### Funcionalidades pendientes
-- Verificación completa en navegador real (Chrome/Edge/Firefox): eliminación conjunta con y sin foto, conservación de otros registros, rollback transaccional, cuota, imágenes corruptas, PNG transparente, WebP, offline, ES/EN, accesibilidad, liberación de URLs/Canvas/ImageBitmap
+- Confirmación visual del panel de leyenda en un dispositivo móvil real: la medición DOM da 390 px sin desbordamiento horizontal, pero la captura móvil de Chrome headless no pinta el encabezado del panel donde el layout lo sitúa; requiere comprobación humana en móvil
 - F7-1: panel "Contexto territorial" (catálogo local de fuentes oficiales, sin predicción, sin cálculo de riesgo, sin alertas, sin ingestión sin licencia)
-- F8: funcionalidad de IA contextual (pendiente; `src/lib/aiContext.ts` es solo un contrato, sin proveedor ni claves)
+- F8: activación con proveedor real (código implementado y validado localmente; falta credencial/configuración real autorizada y prueba real). Sin proveedor responde `unavailable` (sin simulación)
+- Borrado remoto: el backend no expone `DELETE`, así que un reporte eliminado solo en el dispositivo reaparece en la siguiente sincronización
+- Autorización explícita por reporte antes de transmitir: hoy los pendientes se envían de forma automática con backend configurado y conexión
 - Autenticación y autorización de usuarios
-- Despliegue público
+- Despliegue público y HTTPS
 - Fotografías sincronizadas
 
 ### Uso de herramientas de IA durante el desarrollo
 
-Se utilizaron asistentes de IA (incluido Kilo/Codex) para: exploración de código, sugerencia de implementaciones, revisión de tipos TypeScript, redacción de pruebas, generación de scripts de consulta a servicios geoespaciales y redacción de documentación. Toda la implementación fue revisada, ejecutada y verificada localmente. BAQUIANO **no** dispone de IA integrada; la funcionalidad F8 continúa pendiente.
+Se utilizaron asistentes de IA (incluido Kilo/Codex) para: exploración de código, sugerencia de implementaciones, revisión de tipos TypeScript, redacción de pruebas, generación de scripts de consulta a servicios geoespaciales y redacción de documentación. Toda la implementación fue revisada, ejecutada y verificada localmente. BAQUIANO incluye un asistente territorial (F8) implementado en código, pero **no activado** con proveedor/credencial real en este entorno; sin configuración responde `unavailable` (sin simulación).
 
 ---
+
+## Validación en navegador real (F9)
+
+Método: Chrome 159 (`--headless=new`) con puerto de depuración, perfil temporal y
+el WebSocket CDP nativo de Node (sin Playwright ni dependencias nuevas), sobre el
+build de producción servido por `vite preview` y contra un backend uvicorn con
+SQLite en `%TEMP%`. Todos los reportes creados se identifican como «PRUEBA F9» y
+viven solo en ese perfil temporal; no se modificó ningún dato local.
+
+```powershell
+# 1) backend aislado
+set "BAQUIANO_DB_PATH=%TEMP%\baquiano_f9_browser.db"
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# 2) build + preview
+npm run build
+npm run preview -- --port 4180 --strictPort
+
+# 3) Chrome con depuración
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --remote-debugging-port=9333 --user-data-dir="%TEMP%\baquiano_f9_chrome" about:blank
+
+# 4) sonda (otra terminal)
+set "BAQUIANO_APP=http://localhost:4180/"
+set "BAQUIANO_API=http://127.0.0.1:8000"
+node tests/_f9_browser_probe.mjs
+```
+
+Resultado: **48/48 comprobaciones OK**, sin excepciones no controladas. Cubre
+arranque, mapa con controles/escala/norte, leyenda y capas, formulario y
+validación, alta con fotografía, persistencia tras recargar, consulta,
+eliminación conjunta de reporte y fotografía, estado vacío, service worker
+activo, precache, recarga offline, datos cacheados sin conexión, alta offline,
+persistencia en IndexedDB, reconexión con sincronización, ausencia de
+duplicados, asistente de IA en estado no disponible y vista móvil 390×844.
+
+Defecto encontrado y corregido en esta rama: al entrar en modo «elegir
+ubicación» el contenedor del mapa perdía las clases de Leaflet
+(`leaflet-container`, `leaflet-grab`, …) porque React reescribía `className`.
+El modo se marca ahora con `data-selecting-location` y el `className` es
+estable (`src/components/MapView.tsx`, `src/styles/app.css`).
+
+Limitaciones de la sonda: Chrome headless no valida gestos táctiles reales,
+lectores de pantalla ni la pintura exacta del panel de leyenda en móvil; eso
+queda pendiente de comprobación humana en dispositivo.
+
+## Configuración necesaria para producción (no ejecutada)
+
+- **Frontend:** `VITE_BAQUIANO_API_BASE` con la URL HTTPS del backend. Sin la variable la sincronización solo se activa en `localhost`; `disabled` la desactiva.
+- **Backend:** `BAQUIANO_DB_PATH` (ruta persistente), `BAQUIANO_CORS_ORIGINS` (orígenes exactos separados por comas; por defecto solo `localhost:5173/4173`), `BAQUIANO_RATE_LIMIT_PER_MINUTE` (60) y `BAQUIANO_AI_*` solo si se autoriza un proveedor real.
+- **TLS:** el proyecto no configura HTTPS; debe terminarlo el proxy o la plataforma. El servicio de IA exige HTTPS salvo en localhost.
+- **Secretos:** ninguna credencial vive en el repositorio; las claves de IA son variables de entorno del backend y no se registran en logs.
+- **Almacenamiento:** SQLite local de MVP, sin copias de seguridad ni réplica; no sustituye una base gestionada.
+- **IA:** sin `BAQUIANO_AI_API_KEY` y `BAQUIANO_AI_PROVIDER`, `/api/ai/ask` responde 503 `unavailable` y la interfaz lo muestra; no hay respuestas simuladas.
 
 ## Limitaciones temporales, espaciales y metodológicas
 

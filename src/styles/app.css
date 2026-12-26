@@ -1180,9 +1180,11 @@ input:focus-visible {
   background: #2563eb;
 }
 
-.map.is-selecting-location,
-.map.is-selecting-location .leaflet-grab,
-.map.is-selecting-location .leaflet-interactive {
+/* El modo de selección se marca con un atributo: Leaflet gestiona sus propias
+   clases (leaflet-container, leaflet-grab…) y React no debe sobrescribirlas. */
+.map[data-selecting-location='true'],
+.map[data-selecting-location='true'] .leaflet-grab,
+.map[data-selecting-location='true'] .leaflet-interactive {
   cursor: crosshair !important;
 }
 
