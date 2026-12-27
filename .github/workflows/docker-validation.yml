@@ -1,0 +1,78 @@
+name: Docker Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-build-and-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -f Dockerfile.backend -t baquiano-backend:test .
+
+      - name: Verify no secrets in image
+        run: |
+          # Check that .env is not copied into the image
+          if docker run --rm baquiano-backend:test test -f /app/.env; then
+            echo "ERROR: .env found in image"
+            exit 1
+          fi
+          echo "No .env in image"
+
+      - name: Start container
+        run: |
+          docker run -d --name baquiano-test \
+            -p 8000:8000 \
+            -v baquiano-data:/data \
+            -e BAQUIANO_DB_PATH=/data/baquiano.db \
+            -e BAQUIANO_AUTH_ENABLED=false \
+            baquiano-backend:test
+
+      - name: Wait for backend
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/api/v1/ready; then
+              echo "Backend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend not ready"
+          docker logs baquiano-test
+          exit 1
+
+      - name: Check health and ready
+        run: |
+          curl -sf http://localhost:8000/api/v1/health
+          curl -sf http://localhost:8000/api/v1/ready
+
+      - name: Test persistence
+        run: |
+          REPORT_ID=$(python3 -c "import uuid; print(uuid.uuid4())")
+          curl -sf -X POST http://localhost:8000/api/v1/reports \
+            -H "Content-Type: application/json" \
+            -d "{\"id\":\"$REPORT_ID\",\"type\":\"BLOCKED_PATH\",\"description\":\"test\",\"latitude\":6.18,\"longitude\":-75.64,\"createdAt\":\"2026-01-01T00:00:00Z\",\"source\":\"COMMUNITY_REPORT\"}"
+          docker restart baquiano-test
+          sleep 5
+          curl -sf http://localhost:8000/api/v1/reports/$REPORT_ID
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker stop baquiano-test || true
+          docker rm baquiano-test || true
+          docker volume rm baquiano-data || true
