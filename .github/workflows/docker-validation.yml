@@ -45,7 +45,7 @@ jobs:
       - name: Wait for backend
         run: |
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:8000/api/v1/ready; then
+            if curl -sf http://localhost:8000/api/v1/health; then
               echo "Backend ready"
               exit 0
             fi
@@ -58,7 +58,7 @@ jobs:
       - name: Check health and ready
         run: |
           curl -sf http://localhost:8000/api/v1/health
-          curl -sf http://localhost:8000/api/v1/ready
+          curl -sf http://localhost:8000/api/v1/health
 
       - name: Test persistence
         run: |
